@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+**/bin/
+**/obj/
+**/.next/
+**/out/
+
+# Test and coverage
+**/TestResults/
+coverage/
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# IDE and OS
+.vscode/
+!.vscode/tasks.json
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: agritrade
+      POSTGRES_USER: agritrade
+      POSTGRES_PASSWORD: local-development-only
+    ports:
+      - "5432:5432"
+    volumes:
+      - agritrade_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agritrade -d agritrade"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  agritrade_pg:

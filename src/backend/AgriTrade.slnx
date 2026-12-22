@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../../tests/AgriTrade.Tests/AgriTrade.Tests.csproj" />
+  <Project Path="AgriTrade.Api/AgriTrade.Api.csproj" />
+</Solution>
