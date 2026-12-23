@@ -31,6 +31,9 @@ Thumbs.db
 # Local Data Protection keys
 src/backend/AgriTrade.Api/.local-data-protection-keys/
 
+# Local uploaded documents
+src/backend/AgriTrade.Api/.local-document-storage/
+
 # Playwright output
 src/frontend/test-results/
 src/frontend/playwright-report/

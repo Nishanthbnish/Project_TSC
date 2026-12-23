@@ -24,6 +24,7 @@ public sealed class AuthController(
 {
     [HttpPost("register")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("identity-sensitive")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken cancellationToken)
     {
         if (!TryValidateModel(request))
@@ -81,6 +82,7 @@ public sealed class AuthController(
 
     [HttpPost("login")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("identity-sensitive")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
         if (!TryValidateModel(request))
@@ -101,13 +103,13 @@ public sealed class AuthController(
             logger.LogWarning("Locked out account login attempt for user {UserId}", user.Id);
             return StatusCode(StatusCodes.Status429TooManyRequests, ProblemDetailsFactoryExtensions.Problem("Account temporarily locked", "Too many unsuccessful login attempts. Try again later.", StatusCodes.Status429TooManyRequests));
         }
-        if (result.RequiresTwoFactor)
-        {
-            return Accepted(new { requiresTwoFactor = true });
-        }
         if (result.IsNotAllowed)
         {
             return StatusCode(StatusCodes.Status403Forbidden, ProblemDetailsFactoryExtensions.Problem("Email verification required", "Verify your email address before signing in.", StatusCodes.Status403Forbidden));
+        }
+        if (result.RequiresTwoFactor)
+        {
+            return Accepted(new { requiresTwoFactor = true });
         }
         if (!result.Succeeded)
         {
@@ -151,6 +153,7 @@ public sealed class AuthController(
 
     [HttpPost("login/mfa")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("identity-sensitive")]
     public async Task<IActionResult> LoginMfa([FromBody] LoginMfaRequest request, CancellationToken cancellationToken)
     {
         var result = await signInManager.TwoFactorAuthenticatorSignInAsync(request.Code.Trim(), request.RememberMe, rememberClient: false);
@@ -189,6 +192,7 @@ public sealed class AuthController(
 
     [HttpPost("email-verification/resend")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("identity-sensitive")]
     public async Task<IActionResult> ResendEmailVerification([FromBody] EmailVerificationRequest request, CancellationToken cancellationToken)
     {
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
@@ -204,6 +208,7 @@ public sealed class AuthController(
 
     [HttpPost("email-verification/verify")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("identity-sensitive")]
     public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailRequest request)
     {
         if (!Guid.TryParse(request.UserId, out var userId))
@@ -232,6 +237,7 @@ public sealed class AuthController(
 
     [HttpPost("password-reset/request")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("identity-sensitive")]
     public async Task<IActionResult> RequestPasswordReset([FromBody] PasswordResetRequest request, CancellationToken cancellationToken)
     {
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
@@ -247,6 +253,7 @@ public sealed class AuthController(
 
     [HttpPost("password-reset/confirm")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("identity-sensitive")]
     public async Task<IActionResult> ConfirmPasswordReset([FromBody] ConfirmPasswordResetRequest request)
     {
         if (!Guid.TryParse(request.UserId, out var userId))
@@ -265,6 +272,7 @@ public sealed class AuthController(
         }
 
         await signInManager.SignOutAsync();
+        await userManager.UpdateSecurityStampAsync(user);
         dbContext.AuditEvents.Add(new AuditEvent
         {
             ActorUserId = user.Id,
@@ -290,6 +298,7 @@ public sealed class AuthController(
     [Authorize]
     [HttpPost("mfa/setup")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("identity-sensitive")]
     public async Task<IActionResult> MfaSetup()
     {
         var user = await userManager.GetUserAsync(User);
@@ -312,6 +321,7 @@ public sealed class AuthController(
     [Authorize]
     [HttpPost("mfa/verify")]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("identity-sensitive")]
     public async Task<IActionResult> MfaVerify([FromBody] MfaVerifyRequest request)
     {
         var user = await userManager.GetUserAsync(User);

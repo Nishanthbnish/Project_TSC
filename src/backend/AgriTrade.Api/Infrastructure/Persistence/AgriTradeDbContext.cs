@@ -1,7 +1,9 @@
 using AgriTrade.Api.Audit;
 using AgriTrade.Api.Domain;
+using AgriTrade.Api.Documents;
 using AgriTrade.Api.Identity;
 using AgriTrade.Api.Organizations;
+using AgriTrade.Api.Verification;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +20,18 @@ public sealed class AgriTradeDbContext(DbContextOptions<AgriTradeDbContext> opti
     public DbSet<OrganizationInvitation> OrganizationInvitations => Set<OrganizationInvitation>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<OrganizationMemberRole> OrganizationMemberRoles => Set<OrganizationMemberRole>();
+    public DbSet<BusinessDocument> Documents => Set<BusinessDocument>();
+    public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
+    public DbSet<DocumentScanResult> DocumentScanResults => Set<DocumentScanResult>();
+    public DbSet<VerificationRequirement> VerificationRequirements => Set<VerificationRequirement>();
+    public DbSet<VerificationRequirementVersion> VerificationRequirementVersions => Set<VerificationRequirementVersion>();
+    public DbSet<VerificationApplication> VerificationApplications => Set<VerificationApplication>();
+    public DbSet<VerificationApplicationRequirement> VerificationApplicationRequirements => Set<VerificationApplicationRequirement>();
+    public DbSet<VerificationEvidence> VerificationEvidence => Set<VerificationEvidence>();
+    public DbSet<VerificationDecision> VerificationDecisions => Set<VerificationDecision>();
+    public DbSet<VerificationStateHistory> VerificationStateHistory => Set<VerificationStateHistory>();
+    public DbSet<VerificationInformationRequest> VerificationInformationRequests => Set<VerificationInformationRequest>();
+    public DbSet<TradingEligibilityEvaluation> TradingEligibilityEvaluations => Set<TradingEligibilityEvaluation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -123,6 +137,129 @@ public sealed class AgriTradeDbContext(DbContextOptions<AgriTradeDbContext> opti
             entity.Property(role => role.Role).HasMaxLength(64).IsRequired();
             entity.HasIndex(role => new { role.OrganizationMemberId, role.Role }).IsUnique();
             entity.HasOne(role => role.OrganizationMember).WithMany().HasForeignKey(role => role.OrganizationMemberId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BusinessDocument>(entity =>
+        {
+            entity.ToTable("documents", "documents");
+            entity.HasKey(document => document.Id);
+            entity.Property(document => document.Category).HasMaxLength(64).IsRequired();
+            entity.Property(document => document.OriginalFileName).HasMaxLength(255).IsRequired();
+            entity.Property(document => document.StorageKey).HasMaxLength(255).IsRequired();
+            entity.Property(document => document.MimeType).HasMaxLength(128).IsRequired();
+            entity.Property(document => document.Sha256Hash).HasMaxLength(64).IsRequired();
+            entity.Property(document => document.ScanStatus).HasMaxLength(32).IsRequired();
+            entity.Property(document => document.VerificationStatus).HasMaxLength(32).IsRequired();
+            entity.HasIndex(document => new { document.OrganizationId, document.Category, document.ExpiryDate });
+            entity.HasIndex(document => new { document.OrganizationId, document.UploadedAtUtc, document.Id });
+            entity.HasOne<Organization>().WithMany().HasForeignKey(document => document.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DocumentVersion>(entity =>
+        {
+            entity.ToTable("document_versions", "documents");
+            entity.HasKey(version => version.Id);
+            entity.HasIndex(version => new { version.DocumentId, version.VersionNumber }).IsUnique();
+            entity.Property(version => version.StorageKey).HasMaxLength(255).IsRequired();
+            entity.Property(version => version.Sha256Hash).HasMaxLength(64).IsRequired();
+            entity.HasOne(version => version.Document).WithMany().HasForeignKey(version => version.DocumentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DocumentScanResult>(entity =>
+        {
+            entity.ToTable("document_scan_results", "documents");
+            entity.HasKey(result => result.Id);
+            entity.HasIndex(result => new { result.DocumentId, result.ScannedAtUtc });
+            entity.HasOne(result => result.Document).WithMany().HasForeignKey(result => result.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<VerificationRequirement>(entity =>
+        {
+            entity.ToTable("verification_requirements", "verification");
+            entity.HasKey(requirement => requirement.Id);
+            entity.Property(requirement => requirement.Code).HasMaxLength(64).IsRequired();
+            entity.Property(requirement => requirement.Name).HasMaxLength(255).IsRequired();
+            entity.Property(requirement => requirement.Category).HasMaxLength(64).IsRequired();
+            entity.Property(requirement => requirement.Classification).HasMaxLength(32).IsRequired();
+            entity.HasIndex(requirement => requirement.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<VerificationRequirementVersion>(entity =>
+        {
+            entity.ToTable("verification_requirement_versions", "verification");
+            entity.HasKey(version => version.Id);
+            entity.HasIndex(version => new { version.RequirementId, version.VersionNumber }).IsUnique();
+            entity.Property(version => version.RequiredEvidenceType).HasMaxLength(64).IsRequired();
+            entity.HasOne(version => version.Requirement).WithMany().HasForeignKey(version => version.RequirementId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<VerificationApplication>(entity =>
+        {
+            entity.ToTable("verification_applications", "verification");
+            entity.HasKey(application => application.Id);
+            entity.Property(application => application.Reference).HasMaxLength(32).IsRequired();
+            entity.Property(application => application.Status).HasMaxLength(32).IsRequired();
+            entity.HasIndex(application => application.Reference).IsUnique();
+            entity.HasIndex(application => new { application.OrganizationId, application.Status, application.CreatedAtUtc, application.Id });
+            entity.HasIndex(application => new { application.AssignedReviewerUserId, application.Status, application.SubmittedAtUtc });
+            entity.HasOne<Organization>().WithMany().HasForeignKey(application => application.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(application => application.SubmittedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<VerificationApplicationRequirement>(entity =>
+        {
+            entity.ToTable("verification_application_requirements", "verification");
+            entity.HasKey(item => item.Id);
+            entity.HasIndex(item => new { item.ApplicationId, item.RequirementVersionId }).IsUnique();
+            entity.HasOne(item => item.Application).WithMany(application => application.ApplicationRequirements).HasForeignKey(item => item.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.RequirementVersion).WithMany().HasForeignKey(item => item.RequirementVersionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<VerificationEvidence>(entity =>
+        {
+            entity.ToTable("verification_evidence", "verification");
+            entity.HasKey(evidence => evidence.Id);
+            entity.Property(evidence => evidence.Status).HasMaxLength(32).IsRequired();
+            entity.HasIndex(evidence => new { evidence.ApplicationId, evidence.Status });
+            entity.HasOne(evidence => evidence.Application).WithMany(application => application.Evidence).HasForeignKey(evidence => evidence.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(evidence => evidence.ApplicationRequirement).WithMany().HasForeignKey(evidence => evidence.ApplicationRequirementId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(evidence => evidence.Document).WithMany().HasForeignKey(evidence => evidence.DocumentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<VerificationDecision>(entity =>
+        {
+            entity.ToTable("verification_decisions", "verification");
+            entity.HasKey(decision => decision.Id);
+            entity.Property(decision => decision.Decision).HasMaxLength(32).IsRequired();
+            entity.HasIndex(decision => new { decision.ApplicationId, decision.DecisionAtUtc, decision.Id });
+            entity.HasOne(decision => decision.Application).WithMany().HasForeignKey(decision => decision.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<VerificationStateHistory>(entity =>
+        {
+            entity.ToTable("verification_state_history", "verification");
+            entity.HasKey(history => history.Id);
+            entity.Property(history => history.NewStatus).HasMaxLength(32).IsRequired();
+            entity.HasIndex(history => new { history.ApplicationId, history.OccurredAtUtc, history.Id });
+            entity.HasOne(history => history.Application).WithMany(application => application.StateHistory).HasForeignKey(history => history.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<VerificationInformationRequest>(entity =>
+        {
+            entity.ToTable("verification_information_requests", "verification");
+            entity.HasKey(request => request.Id);
+            entity.Property(request => request.Status).HasMaxLength(32).IsRequired();
+            entity.HasIndex(request => new { request.ApplicationId, request.Status, request.RequestedAtUtc });
+            entity.HasOne(request => request.Application).WithMany().HasForeignKey(request => request.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TradingEligibilityEvaluation>(entity =>
+        {
+            entity.ToTable("trading_eligibility_evaluations", "verification");
+            entity.HasKey(evaluation => evaluation.Id);
+            entity.Property(evaluation => evaluation.Capability).HasMaxLength(64).IsRequired();
+            entity.HasIndex(evaluation => new { evaluation.OrganizationId, evaluation.Capability, evaluation.EvaluatedAtUtc });
+            entity.HasOne<Organization>().WithMany().HasForeignKey(evaluation => evaluation.OrganizationId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

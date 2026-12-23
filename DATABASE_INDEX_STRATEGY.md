@@ -48,3 +48,18 @@ Partitioning, BRIN, read replicas and distributed search will be deferred until 
 
 ## Monitoring
 Track index use, duplicate indexes, slow statements, long transactions, lock waits and deadlocks.
+
+## Milestone 4 implemented indexes
+
+- `verification_requirements.Code`: unique exact requirement code lookup.
+- `(VerificationRequirementId, VersionNumber)`: unique requirement version lookup.
+- `(OrganizationId, Status, CreatedAtUtc, Id)`: organization verification queue and cursor pagination.
+- `(AssignedReviewerUserId, Status, SubmittedAtUtc)`: administrator assignment queues.
+- Unique `(ApplicationId, RequirementVersionId)`: prevent duplicate requirement attachments.
+- `(ApplicationId, Status)`: evidence review by application/status.
+- `(ApplicationId, OccurredAtUtc, Id)`: verification state history keyset pagination.
+- `(OrganizationId, Category, ExpiryDate)`: organization document expiry and category lookup.
+- `(OrganizationId, UploadedAtUtc, Id)`: organization document history.
+- `(DocumentId, VersionNumber)`: unique document version lookup.
+- `(DocumentId, ScannedAtUtc)`: document scan history.
+- `(OrganizationId, Capability, EvaluatedAtUtc)`: scoped eligibility history.

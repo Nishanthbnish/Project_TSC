@@ -1,4 +1,5 @@
-﻿using AgriTrade.Api.Identity;
+﻿using AgriTrade.Api.Documents;
+using AgriTrade.Api.Identity;
 using AgriTrade.Api.Infrastructure.Persistence;
 using AgriTrade.Api.Organizations;
 using Microsoft.EntityFrameworkCore;
@@ -77,5 +78,50 @@ public class DevelopmentEmailDeliveryAdapterTests
         Assert.Equal("http://localhost/verify/test", verificationLink);
         Assert.True(adapter.TryGetResetLink(user.Email!, out var resetLink));
         Assert.Equal("http://localhost/reset/test", resetLink);
+    }
+}
+
+public class InvitationTokenSecurityTests
+{
+    [Fact]
+    public void MalformedInvitationTokenIsRejectedSafely()
+    {
+        Assert.False(InvitationTokenSecurity.Verify("not-hex", "00"));
+        Assert.False(InvitationTokenSecurity.Verify("", "00"));
+        Assert.False(InvitationTokenSecurity.Verify("00", ""));
+    }
+
+    [Fact]
+    public void ValidInvitationTokenMatchesStoredHash()
+    {
+        var token = "a1b2c3";
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Convert.FromHexString(token))).ToLowerInvariant();
+
+        Assert.True(InvitationTokenSecurity.Verify(token, hash));
+        Assert.False(InvitationTokenSecurity.Verify("a1b2c4", hash));
+    }
+}
+
+public class DocumentSecurityValidatorTests
+{
+    [Fact]
+    public void ValidPdfSignatureAndMimeAreAccepted()
+    {
+        using var stream = new MemoryStream("%PDF-1.4\nfictional"u8.ToArray());
+
+        Assert.True(DocumentSecurityValidator.Validate(stream, "fictional.pdf", "application/pdf", out var reason));
+        Assert.True(string.IsNullOrEmpty(reason));
+    }
+
+    [Fact]
+    public void ExecutableAndMimeMismatchAreRejected()
+    {
+        using var executable = new MemoryStream([0x4D, 0x5A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+        Assert.False(DocumentSecurityValidator.Validate(executable, "malware.exe", "application/octet-stream", out var reason));
+        Assert.NotEmpty(reason);
+
+        using var mismatchedPdf = new MemoryStream("%PDF-1.4\nfictional"u8.ToArray());
+        Assert.False(DocumentSecurityValidator.Validate(mismatchedPdf, "document.pdf", "image/png", out reason));
+        Assert.NotEmpty(reason);
     }
 }

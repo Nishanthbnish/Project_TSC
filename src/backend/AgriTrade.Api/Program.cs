@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
+using AgriTrade.Api.Documents;
+using AgriTrade.Api.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -48,7 +50,7 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
 
 builder.Services.Configure<SecurityStampValidatorOptions>(options =>
 {
-    options.ValidationInterval = TimeSpan.FromMinutes(5);
+    options.ValidationInterval = TimeSpan.Zero;
 });
 
 builder.Services.ConfigureApplicationCookie(options =>
@@ -118,6 +120,8 @@ else
 }
 
 builder.Services.AddSingleton<IEmailDeliveryAdapter, DevelopmentEmailDeliveryAdapter>();
+builder.Services.AddSingleton<IDocumentStorage, LocalDocumentStorage>();
+builder.Services.AddScoped<IMalwareScanner, DevelopmentMalwareScanner>();
 
 var app = builder.Build();
 

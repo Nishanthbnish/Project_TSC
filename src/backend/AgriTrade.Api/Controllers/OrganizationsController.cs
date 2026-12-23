@@ -390,11 +390,10 @@ public sealed class OrganizationsController(
         if (!string.Equals(user.NormalizedEmail, invitation.EmailNormalized, StringComparison.OrdinalIgnoreCase))
             return StatusCode(403, ProblemDetailsFactoryExtensions.Problem("Invitation cannot be redeemed", "This invitation belongs to a different account.", 403));
 
-        var tokenBytes = Convert.FromHexString(request.Token);
-        var suppliedHash = SHA256.HashData(tokenBytes);
-        var storedHash = Convert.FromHexString(invitation.TokenHash);
-        if (!CryptographicOperations.FixedTimeEquals(suppliedHash, storedHash))
+        if (!InvitationTokenSecurity.Verify(request.Token, invitation.TokenHash))
+        {
             return BadRequest(ProblemDetailsFactoryExtensions.Problem("Invalid invitation", "The invitation token is invalid.", 400));
+        }
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try

@@ -1,70 +1,38 @@
 # Project Status
 
 ## Current phase
-Milestone 3.1 — Identity Completion, Security Hardening and Enterprise Validation; implementation substantially complete, independent review pending
+Milestone 4 — Enterprise Business Verification and Secure Document Management; implementation complete, independent review pending
 
 ## Completed work
-- Reviewed architecture, database design and authorization documents.
-- Added ASP.NET Core Identity, organization, membership, invitation and audit persistence.
-- Applied migration `20261223102537_Milestone3IdentityOrganizations`.
-- Added secure cookie login, logout, session, lockout and antiforgery endpoints.
-- Added organization creation, listing, update and switching APIs.
-- Added member listing and invitation APIs.
-- Connected login and buyer/supplier onboarding UI to real APIs.
-- Verified buyer and supplier organization creation.
-- Verified public access is denied with 401.
-- Verified buyer cross-tenant supplier access is denied with 404.
-- Verified frontend and backend builds and health endpoints.
-- Added framework-managed email verification and password-reset tokens.
-- Added local development email adapter and verification/reset/invitation browser flows.
-- Enforced confirmed-email login policy.
-- Added TOTP setup, verification, recovery-code and MFA login APIs.
-- Added local-development platform administrator provisioning foundation.
-- Added invitation acceptance/cancellation and member update/suspend/reactivate/remove APIs.
-- Added security stamp invalidation for membership revocation.
-- Added local Data Protection key persistence and security-stamp validation.
-- Added frontend verification, forgot/reset, MFA and invitation pages.
-- Added Playwright smoke test suite.
+- Added verification requirement, version, application, evidence, decision and state history entities.
+- Added business document, document version and scan-result entities.
+- Applied migration `20261223142712_Milestone4BusinessVerificationDocuments`.
+- Seeded a clearly labelled demonstration requirement.
+- Added local document storage outside public web directories.
+- Added PDF/JPEG/PNG signature, MIME and 10 MB validation.
+- Added authenticated document upload and download authorization.
+- Added draft, submission, evidence review, overall decision and eligibility APIs.
+- Added verification and administrator frontend routes.
+- Added verification architecture, state machine and document storage documentation.
 
-## Test results
+## Test evidence
 - Backend build: passed.
-- Backend tests: 3 passed, 0 failed.
+- Backend tests: 7 passed, 0 failed.
 - Frontend build: passed.
 - Frontend lint: passed.
-- Playwright tests: 2 passed, 0 failed.
-- Unverified account login: 403 verified.
-- Password reset request: enumeration-safe 202 response verified.
-- Database readiness: passed.
-- Public organization access: 401 verified.
-- Cross-tenant organization access: 404 verified.
+- Playwright smoke tests: 2 passed, 0 failed.
+- Migration applied and schemas verified in PostgreSQL.
+- Anonymous verification route: 401.
+- Fictional PDF upload and application submission: passed.
+- Application `VER-2026-000001` was created locally.
 
-## Known limitations
-- No external OIDC provider or email delivery provider is connected.
-- MFA and password-reset email delivery are not implemented.
-- Invitation acceptance, membership suspension/removal and ownership transfer require additional implementation.
-- Complete organization access-role permission policies and platform administrator provisioning require separate review.
-- Playwright end-to-end coverage is not yet implemented.
-
-## Independent review decisions required
-- Approve ASP.NET Core Identity for local development and the production identity migration strategy.
-- Approve cookie policy for the deployed environment.
-- Approve the organization permission matrix and platform administrator provisioning mechanism.
-- Approve retention and security-event policy.
-
-## Remaining blockers
-- External email provider integration.
-- External OIDC production identity-provider integration.
-- Complete native PostgreSQL automated integration-test database setup.
-- Full MFA and password-reset browser journeys.
-- Full invitation and membership lifecycle browser journeys.
-- Production Data Protection key storage.
-- Independent security review.
-
-## Documentation
-- `documents/identity/MILESTONE_3_1_DESIGN.md`
-- `documents/identity/MILESTONE_3_1_COMPLETION.md`
-- `documents/testing/REQUIREMENT_TEST_TRACEABILITY.md`
-- `documents/identity/IDENTITY_ORGANIZATION_ARCHITECTURE.md`
+## Remaining work
+- Administrator evidence/application browser workflow.
+- Two-party cross-tenant document integration test.
+- Document replacement, expiry and renewal automation.
+- Additional information request response UI.
+- Concurrent review decision tests.
+- Production malware scanning and object storage providers.
 
 ## Next recommended action
-Stop feature development. Await independent architectural and security review before Milestone 4 business verification and document management.
+Stop for independent architectural and security review before Milestone 5 financial, logistics or trade-execution modules.

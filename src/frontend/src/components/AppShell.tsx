@@ -45,6 +45,8 @@ const navItems = [
   ["Payments", "/dashboard/payments", ReceiptIndianRupee],
   ["Reports", "/dashboard/reports", BarChart3],
   ["Settings", "/dashboard/settings", Settings],
+  ["Verification", "/dashboard/verification", ShieldCheck],
+  ["Verification review", "/dashboard/verification-admin", ShieldCheck],
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {

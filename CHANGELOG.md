@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-23 — Security approval gate
+- Completed identity and organization security review.
+- Added malformed/wrong/valid invitation-token unit tests.
+- Corrected login result ordering and password-reset security stamp invalidation.
+- Changed security stamp validation to run on every request.
+- Applied sensitive endpoint rate limiting.
+- Backend tests expanded to 5 passing tests.
+- Security report: `documents/security/IDENTITY_SECURITY_REVIEW.md`.
+
 ## 2026-12-23 — Milestone 3.1 identity completion and hardening
 - Added framework-managed email verification and password reset workflows.
 - Added TOTP setup, verification, recovery codes and MFA login challenge APIs.
@@ -65,3 +74,14 @@
 - Backend tests passed: 2 succeeded, 0 failed.
 - Frontend build and lint passed.
 - Live and database-ready health endpoints passed.
+
+## 2026-12-23 — Milestone 4 business verification and document management
+- Added verification requirement, application, evidence, decision and eligibility entities.
+- Added secure local document storage and document metadata/version/scan models.
+- Applied migration `20261223142712_Milestone4BusinessVerificationDocuments`.
+- Added one clearly labelled demonstration verification requirement.
+- Added verification upload, submission, review, decision and eligibility APIs.
+- Added verification workspace and administrator frontend routes.
+- Verified fictional application creation, PDF upload and application submission.
+- Backend tests: 7 passed.
+- Playwright tests: 2 passed.

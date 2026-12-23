@@ -135,4 +135,55 @@ export async function loginUserMfa(code: string, rememberMe: boolean) {
   return apiMutate("/api/v1/auth/login/mfa", { code, rememberMe });
 }
 
+export async function getVerificationRequirements(organizationId: string) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/verification/requirements?organizationId=${encodeURIComponent(organizationId)}`, { credentials: "include", cache: "no-store" });
+  if (!response.ok) throw new Error("Unable to load verification requirements.");
+  return await response.json();
+}
+
+export async function createVerificationApplication(organizationId: string) {
+  return apiMutate("/api/v1/verification/applications", { organizationId });
+}
+
+export async function getVerificationApplication(applicationId: string) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/verification/applications/${applicationId}`, { credentials: "include", cache: "no-store" });
+  if (!response.ok) throw new Error("Unable to load verification application.");
+  return await response.json();
+}
+
+export async function submitVerificationApplication(applicationId: string) {
+  return apiMutate(`/api/v1/verification/applications/${applicationId}/submit`, {});
+}
+
+export async function uploadVerificationDocument(applicationId: string, applicationRequirementId: string, category: string, file: File) {
+  const csrf = await getCsrfToken();
+  const form = new FormData();
+  form.append("applicationRequirementId", applicationRequirementId);
+  form.append("category", category);
+  form.append("file", file);
+
+  const response = await fetch(`${API_BASE_URL}/api/v1/verification/applications/${applicationId}/documents`, {
+    method: "POST",
+    credentials: "include",
+    headers: { [csrf.headerName]: csrf.requestToken },
+    body: form,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.detail || data?.title || data?.status || "Document upload failed.");
+  return data;
+}
+
+export async function getTradingEligibility(organizationId: string) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/verification/organizations/${organizationId}/eligibility`, { credentials: "include", cache: "no-store" });
+  if (!response.ok) throw new Error("Unable to load trading eligibility.");
+  return await response.json();
+}
+
+export async function listVerificationApplications(status?: string) {
+  const query = status ? `?status=${encodeURIComponent(status)}&pageSize=20` : "?pageSize=20";
+  const response = await fetch(`${API_BASE_URL}/api/v1/verification/applications${query}`, { credentials: "include", cache: "no-store" });
+  if (!response.ok) throw new Error("Unable to load verification review queue.");
+  return await response.json();
+}
+
 export const apiConfig = { baseUrl: API_BASE_URL };
