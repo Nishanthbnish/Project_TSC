@@ -9,12 +9,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
 using AgriTrade.Api.Documents;
 using AgriTrade.Api.Storage;
+using AgriTrade.Api.Verification.Application;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllers();
-builder.Services.AddMvc();
 builder.Services.AddOpenApi();
 builder.Services.AddCors(options =>
 {
@@ -83,27 +83,27 @@ builder.Services.AddAntiforgery(options =>
 
 builder.Services.AddRateLimiter(options =>
 {
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: "global",
-            factory: _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 100,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            }));
-
     options.AddPolicy("identity-sensitive", context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            factory: _ => new FixedWindowRateLimiterOptions
+    {
+        var principalId = context.User.Identity?.IsAuthenticated == true
+            ? context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            : null;
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var endpoint = context.Request.Path.Value?.ToLowerInvariant() ?? "unknown";
+        var partitionKey = $"{endpoint}:{principalId ?? ip}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(5),
                 QueueLimit = 0,
                 AutoReplenishment = true
-            }));
+            });
+    });
+
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
 if (builder.Environment.IsDevelopment())
@@ -114,14 +114,23 @@ if (builder.Environment.IsDevelopment())
 }
 else
 {
+    var productionKeyDirectoryPath = builder.Configuration["DataProtection:KeyDirectory"];
+    if (string.IsNullOrWhiteSpace(productionKeyDirectoryPath))
+        throw new InvalidOperationException("DataProtection:KeyDirectory must be configured outside the source tree in production.");
+
+    var keyDirectory = new DirectoryInfo(productionKeyDirectoryPath);
+    Directory.CreateDirectory(keyDirectory.FullName);
+
     builder.Services.AddDataProtection()
         .SetApplicationName("AgriTradeNexus")
-        .SetDefaultKeyLifetime(TimeSpan.FromDays(14));
+        .SetDefaultKeyLifetime(TimeSpan.FromDays(14))
+        .PersistKeysToFileSystem(keyDirectory);
 }
 
 builder.Services.AddSingleton<IEmailDeliveryAdapter, DevelopmentEmailDeliveryAdapter>();
 builder.Services.AddSingleton<IDocumentStorage, LocalDocumentStorage>();
 builder.Services.AddScoped<IMalwareScanner, DevelopmentMalwareScanner>();
+builder.Services.AddScoped<TradingEligibilityService>();
 
 var app = builder.Build();
 
@@ -159,9 +168,6 @@ app.MapGet("/health/ready", async (AgriTradeDbContext db, CancellationToken canc
         {
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
-
-        db.FoundationHealthRecords.Add(new FoundationHealthRecord("ready"));
-        await db.SaveChangesAsync(cancellationToken);
 
         return Results.Ok(new
         {

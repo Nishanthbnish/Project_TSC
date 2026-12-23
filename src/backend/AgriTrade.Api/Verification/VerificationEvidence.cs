@@ -8,6 +8,7 @@ public sealed class VerificationEvidence
     public Guid ApplicationId { get; set; }
     public Guid ApplicationRequirementId { get; set; }
     public Guid DocumentId { get; set; }
+    public Guid? DocumentVersionId { get; set; }
     public string Status { get; set; } = "Submitted";
     public Guid? ReviewerUserId { get; set; }
     public DateTimeOffset? ReviewedAtUtc { get; set; }

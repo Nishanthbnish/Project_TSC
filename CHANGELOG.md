@@ -85,3 +85,16 @@
 - Verified fictional application creation, PDF upload and application submission.
 - Backend tests: 7 passed.
 - Playwright tests: 2 passed.
+
+## 2026-12-23 — Milestone 4.1 independent architecture corrections
+- Separated verification read-only auditor access from privileged review roles.
+- Strengthened MFA session assurance to require paired MFA claims.
+- Applied exact document-version migration and indexes.
+- Partitioned identity-sensitive rate limits by endpoint and identity/IP.
+- Added role canonicalization, MFA, role-policy and exact-version unit coverage.
+- Backend build passed and backend tests increased to 10 passing tests.
+- Added milestone review evidence under `documents/review/milestone-4-1/`.
+- Enforced verification upload and decision state guards.
+- Added exact-version quarantine checks and organization authorization to document downloads/evidence review.
+- Removed verification application and organization member N+1 projections.
+- Added production Data Protection key-directory fail-fast configuration.

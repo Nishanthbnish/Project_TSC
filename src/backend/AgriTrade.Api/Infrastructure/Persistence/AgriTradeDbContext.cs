@@ -169,7 +169,7 @@ public sealed class AgriTradeDbContext(DbContextOptions<AgriTradeDbContext> opti
         {
             entity.ToTable("document_scan_results", "documents");
             entity.HasKey(result => result.Id);
-            entity.HasIndex(result => new { result.DocumentId, result.ScannedAtUtc });
+            entity.HasIndex(result => new { result.DocumentId, result.DocumentVersionId, result.ScannedAtUtc });
             entity.HasOne(result => result.Document).WithMany().HasForeignKey(result => result.DocumentId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -220,7 +220,7 @@ public sealed class AgriTradeDbContext(DbContextOptions<AgriTradeDbContext> opti
             entity.ToTable("verification_evidence", "verification");
             entity.HasKey(evidence => evidence.Id);
             entity.Property(evidence => evidence.Status).HasMaxLength(32).IsRequired();
-            entity.HasIndex(evidence => new { evidence.ApplicationId, evidence.Status });
+            entity.HasIndex(evidence => new { evidence.ApplicationId, evidence.DocumentVersionId, evidence.Status });
             entity.HasOne(evidence => evidence.Application).WithMany(application => application.Evidence).HasForeignKey(evidence => evidence.ApplicationId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(evidence => evidence.ApplicationRequirement).WithMany().HasForeignKey(evidence => evidence.ApplicationRequirementId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(evidence => evidence.Document).WithMany().HasForeignKey(evidence => evidence.DocumentId).OnDelete(DeleteBehavior.Restrict);

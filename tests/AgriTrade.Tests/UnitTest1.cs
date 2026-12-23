@@ -1,4 +1,6 @@
-﻿using AgriTrade.Api.Documents;
+﻿using System.Security.Claims;
+using AgriTrade.Api.Shared.Authorization;
+using AgriTrade.Api.Documents;
 using AgriTrade.Api.Identity;
 using AgriTrade.Api.Infrastructure.Persistence;
 using AgriTrade.Api.Organizations;
@@ -123,5 +125,48 @@ public class DocumentSecurityValidatorTests
         using var mismatchedPdf = new MemoryStream("%PDF-1.4\nfictional"u8.ToArray());
         Assert.False(DocumentSecurityValidator.Validate(mismatchedPdf, "document.pdf", "image/png", out reason));
         Assert.NotEmpty(reason);
+    }
+}
+
+public class SessionAndRolePolicyTests
+{
+    [Fact]
+    public void MfaAssuranceRequiresBothMfaClaims()
+    {
+        var incomplete = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("amr", "mfa") }, "cookie"));
+        Assert.False(SessionAssurance.HasCompletedMfa(incomplete));
+
+        var complete = new ClaimsPrincipal(new ClaimsIdentity(new[]
+        {
+            new Claim("amr", "mfa"),
+            new Claim("mfa_completed", "true")
+        }, "cookie"));
+        Assert.True(SessionAssurance.HasCompletedMfa(complete));
+    }
+
+    [Fact]
+    public void OrganizationRolePolicyCanonicalizesOnlyDelegableRoles()
+    {
+        Assert.True(OrganizationRolePolicy.IsDelegableRole("compliancemanager"));
+        Assert.Equal("ComplianceManager", OrganizationRolePolicy.Canonicalize("compliancemanager"));
+        Assert.False(OrganizationRolePolicy.IsDelegableRole("OrganizationOwner"));
+        Assert.Throws<ArgumentException>(() => OrganizationRolePolicy.Canonicalize("PlatformSuperAdministrator"));
+    }
+
+    [Fact]
+    public void ExactDocumentVersionMappingsArePresent()
+    {
+        var options = new DbContextOptionsBuilder<AgriTradeDbContext>()
+            .UseNpgsql("Host=localhost;Port=5432;Database=agritrade;Username=agritrade;Password=test-only")
+            .Options;
+
+        using var dbContext = new AgriTradeDbContext(options);
+        var evidence = dbContext.Model.FindEntityType(typeof(AgriTrade.Api.Verification.VerificationEvidence));
+        var scan = dbContext.Model.FindEntityType(typeof(AgriTrade.Api.Documents.DocumentScanResult));
+
+        Assert.NotNull(evidence);
+        Assert.NotNull(evidence.FindProperty("DocumentVersionId"));
+        Assert.NotNull(scan);
+        Assert.NotNull(scan.FindProperty("DocumentVersionId"));
     }
 }

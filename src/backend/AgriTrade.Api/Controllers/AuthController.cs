@@ -175,6 +175,18 @@ public sealed class AuthController(
             .Select(member => member.Organization)
             .FirstOrDefaultAsync(cancellationToken);
 
+        var mfaClaims = new List<Claim>
+        {
+            new("amr", "mfa"),
+            new("mfa_completed", "true")
+        };
+        if (activeMembership is not null)
+        {
+            mfaClaims.Add(new Claim("organization_id", activeMembership.Id.ToString()));
+            mfaClaims.Add(new Claim("organization_reference", activeMembership.Reference));
+        }
+        await signInManager.SignInWithClaimsAsync(user, request.RememberMe, mfaClaims);
+
         dbContext.AuditEvents.Add(new AuditEvent
         {
             ActorUserId = user.Id,
@@ -303,6 +315,9 @@ public sealed class AuthController(
     {
         var user = await userManager.GetUserAsync(User);
         if (user is null) return Unauthorized();
+
+        if (await userManager.GetTwoFactorEnabledAsync(user))
+            return Conflict(new { status = "MFA is already enabled. Reauthentication and recovery workflows are required to re-enroll." });
 
         var key = await userManager.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrWhiteSpace(key))

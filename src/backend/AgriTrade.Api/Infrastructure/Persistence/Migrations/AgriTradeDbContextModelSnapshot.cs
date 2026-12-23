@@ -175,6 +175,9 @@ namespace AgriTrade.Api.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("DocumentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("DocumentVersionId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("ProductionScanner")
                         .HasColumnType("boolean");
 
@@ -191,7 +194,7 @@ namespace AgriTrade.Api.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DocumentId", "ScannedAtUtc");
+                    b.HasIndex("DocumentId", "DocumentVersionId", "ScannedAtUtc");
 
                     b.ToTable("document_scan_results", "documents");
                 });
@@ -803,6 +806,9 @@ namespace AgriTrade.Api.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("DocumentId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("DocumentVersionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ReviewReason")
                         .HasColumnType("text");
 
@@ -823,7 +829,7 @@ namespace AgriTrade.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DocumentId");
 
-                    b.HasIndex("ApplicationId", "Status");
+                    b.HasIndex("ApplicationId", "DocumentVersionId", "Status");
 
                     b.ToTable("verification_evidence", "verification");
                 });

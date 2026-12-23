@@ -5,6 +5,7 @@ using AgriTrade.Api.Contracts;
 using AgriTrade.Api.Identity;
 using AgriTrade.Api.Infrastructure.Persistence;
 using AgriTrade.Api.Organizations;
+using AgriTrade.Api.Shared.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -295,13 +296,21 @@ public sealed class OrganizationsController(
             .OrderBy(member => member.JoinedAtUtc)
             .ToListAsync(cancellationToken);
 
-        var result = new List<OrganizationMemberResponse>();
-        foreach (var member in members)
-        {
-            var roles = await dbContext.OrganizationMemberRoles.AsNoTracking()
-                .Where(role => role.OrganizationMemberId == member.Id).Select(role => role.Role).ToArrayAsync(cancellationToken);
-            result.Add(new OrganizationMemberResponse(member.Id, member.UserId, member.User.Email ?? string.Empty, $"{member.User.FirstName} {member.User.LastName}".Trim(), member.IsOwner, member.Status, roles));
-        }
+        var memberIds = members.Select(member => member.Id).ToArray();
+        var roleRows = await dbContext.OrganizationMemberRoles
+            .AsNoTracking()
+            .Where(role => memberIds.Contains(role.OrganizationMemberId))
+            .Select(role => new { role.OrganizationMemberId, role.Role })
+            .ToListAsync(cancellationToken);
+
+        var result = members.Select(member => new OrganizationMemberResponse(
+            member.Id,
+            member.UserId,
+            member.User.Email ?? string.Empty,
+            $"{member.User.FirstName} {member.User.LastName}".Trim(),
+            member.IsOwner,
+            member.Status,
+            roleRows.Where(role => role.OrganizationMemberId == member.Id).Select(role => role.Role).ToArray())).ToList();
         return Ok(result);
     }
 
@@ -317,16 +326,12 @@ public sealed class OrganizationsController(
         if (requester is null) return NotFound();
         if (!requester.IsOwner) return StatusCode(403, ProblemDetailsFactoryExtensions.Problem("Forbidden", "Only the organization owner can invite members.", 403));
 
-        var allowedRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "OrganizationOwner", "OrganizationAdministrator", "ProcurementManager", "SalesManager", "InventoryManager",
-            "ComplianceManager", "FinanceManager", "ReadOnlyMember"
-        };
-        if (!allowedRoles.Contains(request.AccessRole))
+        if (!OrganizationRolePolicy.IsDelegableRole(request.AccessRole) || request.AccessRole.Equals("OrganizationOwner", StringComparison.OrdinalIgnoreCase))
         {
             ModelState.AddModelError(nameof(request.AccessRole), "Unsupported organization access role.");
             return ValidationProblem(ModelState);
         }
+        request.AccessRole = OrganizationRolePolicy.Canonicalize(request.AccessRole);
 
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
         var existingPending = await dbContext.OrganizationInvitations
@@ -541,14 +546,24 @@ public sealed class OrganizationsController(
             .ToListAsync(cancellationToken);
         dbContext.OrganizationMemberRoles.RemoveRange(existingRoles);
 
+        foreach (var roleName in request.AccessRoles)
+        {
+            if (!OrganizationRolePolicy.IsDelegableRole(roleName))
+            {
+                ModelState.AddModelError(nameof(request.AccessRoles), "Unsupported organization access role.");
+                return ValidationProblem(ModelState);
+            }
+        }
+
         foreach (var roleName in request.AccessRoles.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (roleName.Equals("OrganizationOwner", StringComparison.OrdinalIgnoreCase) && !requester.IsOwner)
                 continue;
+            var canonicalRole = OrganizationRolePolicy.Canonicalize(roleName);
             dbContext.OrganizationMemberRoles.Add(new OrganizationMemberRole
             {
                 OrganizationMemberId = member.Id,
-                Role = roleName
+                Role = canonicalRole
             });
         }
 

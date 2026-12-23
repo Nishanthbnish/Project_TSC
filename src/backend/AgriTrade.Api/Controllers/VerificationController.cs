@@ -6,8 +6,10 @@ using AgriTrade.Api.Documents;
 using AgriTrade.Api.Identity;
 using AgriTrade.Api.Infrastructure.Persistence;
 using AgriTrade.Api.Organizations;
-using AgriTrade.Api.Storage;
+using AgriTrade.Api.Shared.Authorization;
 using AgriTrade.Api.Verification;
+using AgriTrade.Api.Verification.Application;
+using AgriTrade.Api.Storage;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -22,9 +24,15 @@ public sealed class VerificationController(
     AgriTradeDbContext db,
     UserManager<ApplicationUser> userManager,
     IDocumentStorage documentStorage,
-    IMalwareScanner malwareScanner) : ControllerBase
+    IMalwareScanner malwareScanner,
+    TradingEligibilityService eligibilityService) : ControllerBase
 {
     private static readonly HashSet<string> AdminRoles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "PlatformSuperAdministrator", "VerificationAdministrator"
+    };
+
+    private static readonly HashSet<string> ReadRoles = new(StringComparer.OrdinalIgnoreCase)
     {
         "PlatformSuperAdministrator", "VerificationAdministrator", "ReadOnlyAuditor"
     };
@@ -40,6 +48,9 @@ public sealed class VerificationController(
     private async Task<bool> IsAdminAsync(ApplicationUser user)
         => (await userManager.GetRolesAsync(user)).Any(AdminRoles.Contains);
 
+    private async Task<bool> IsReadAdminAsync(ApplicationUser user)
+        => (await userManager.GetRolesAsync(user)).Any(ReadRoles.Contains);
+
     private async Task<bool> IsReviewAdminAsync(ApplicationUser user)
         => (await userManager.GetRolesAsync(user)).Any(ReviewAdminRoles.Contains);
 
@@ -54,6 +65,9 @@ public sealed class VerificationController(
             .AsNoTracking()
             .AnyAsync(role => role.OrganizationMemberId == membership.Id && role.Role == "ComplianceManager", cancellationToken);
     }
+
+    private bool HasVerifiedSessionMfa(ApplicationUser user)
+        => user.TwoFactorEnabled && SessionAssurance.HasCompletedMfa(User);
 
     [HttpGet("requirements")]
     public async Task<IActionResult> Requirements([FromQuery] Guid organizationId, CancellationToken cancellationToken)
@@ -181,7 +195,7 @@ public sealed class VerificationController(
         var application = await db.VerificationApplications.AsNoTracking().FirstOrDefaultAsync(item => item.Id == applicationId, cancellationToken);
         if (application is null) return NotFound();
 
-        var isAdmin = await IsAdminAsync(user);
+        var isAdmin = await IsReadAdminAsync(user);
         var canManage = await CanManageOrganizationAsync(user, application.OrganizationId, cancellationToken);
         if (!isAdmin && !canManage) return NotFound();
 
@@ -248,6 +262,8 @@ public sealed class VerificationController(
         var application = await db.VerificationApplications.FirstOrDefaultAsync(item => item.Id == applicationId, cancellationToken);
         if (application is null) return NotFound();
         if (!await CanManageOrganizationAsync(user, application.OrganizationId, cancellationToken)) return NotFound();
+        if (application.Status is not ("Draft" or "AdditionalInformationRequired" or "Rejected"))
+            return Conflict(new { status = "Documents cannot be changed in the current application state." });
 
         if (file.Length > DocumentSecurityValidator.MaximumFileSizeBytes)
             return BadRequest(new { status = "The file exceeds the 10 MB upload limit." });
@@ -276,6 +292,8 @@ public sealed class VerificationController(
 
             var existingDocument = await db.Documents.FirstOrDefaultAsync(document => document.OrganizationId == application.OrganizationId && document.AssociatedEntityType == "VerificationApplication" && document.AssociatedEntityId == applicationId && document.Category == category, cancellationToken);
 
+            DocumentVersion? documentVersion;
+
             if (existingDocument is null)
             {
                 existingDocument = new BusinessDocument
@@ -300,6 +318,22 @@ public sealed class VerificationController(
                 };
                 db.Documents.Add(existingDocument);
                 await db.SaveChangesAsync(cancellationToken);
+
+                documentVersion = new DocumentVersion
+                {
+                    DocumentId = existingDocument.Id,
+                    VersionNumber = 1,
+                    StorageKey = storageKey,
+                    Sha256Hash = hash,
+                    OriginalFileName = file.FileName,
+                    MimeType = file.ContentType,
+                    FileSizeBytes = file.Length,
+                    ScanStatus = "Pending",
+                    VerificationStatus = "PendingReview",
+                    UploadedByUserId = user.Id
+                };
+                db.DocumentVersions.Add(documentVersion);
+                await db.SaveChangesAsync(cancellationToken);
             }
             else
             {
@@ -318,7 +352,7 @@ public sealed class VerificationController(
                 existingDocument.UploadedByUserId = user.Id;
                 existingDocument.UploadedAtUtc = DateTimeOffset.UtcNow;
 
-                db.DocumentVersions.Add(new DocumentVersion
+                documentVersion = new DocumentVersion
                 {
                     DocumentId = existingDocument.Id,
                     VersionNumber = existingDocument.Version,
@@ -331,15 +365,17 @@ public sealed class VerificationController(
                     VerificationStatus = "PendingReview",
                     UploadedByUserId = user.Id,
                     ReplacementReason = "Document replaced by organization"
-                });
+                };
+                db.DocumentVersions.Add(documentVersion);
+                await db.SaveChangesAsync(cancellationToken);
             }
-
-            await db.SaveChangesAsync(cancellationToken);
 
             await using var scanStream = await documentStorage.OpenReadAsync(storageKey, cancellationToken);
             if (scanStream is not null)
             {
                 var scan = await malwareScanner.ScanAsync(existingDocument, scanStream, cancellationToken);
+                scan.DocumentVersionId = documentVersion.Id;
+                documentVersion.ScanStatus = scan.Result;
                 db.DocumentScanResults.Add(scan);
                 existingDocument.ScanStatus = scan.Result;
                 await db.SaveChangesAsync(cancellationToken);
@@ -350,6 +386,7 @@ public sealed class VerificationController(
                 ApplicationId = applicationId,
                 ApplicationRequirementId = applicationRequirementId,
                 DocumentId = existingDocument.Id,
+                DocumentVersionId = documentVersion.Id,
                 Status = "Submitted"
             });
             requirement.Status = "Submitted";
@@ -373,14 +410,23 @@ public sealed class VerificationController(
         var document = await db.Documents.AsNoTracking().FirstOrDefaultAsync(item => item.Id == documentId, cancellationToken);
         if (document is null) return NotFound();
 
-        var isAdmin = await IsAdminAsync(user);
+        var isAdmin = await IsReadAdminAsync(user);
         var canManage = await CanManageOrganizationAsync(user, document.OrganizationId, cancellationToken);
         if (!isAdmin && !canManage) return NotFound();
 
-        var stream = await documentStorage.OpenReadAsync(document.StorageKey, cancellationToken);
+        var documentVersion = await db.DocumentVersions.AsNoTracking()
+            .Where(version => version.DocumentId == documentId)
+            .OrderByDescending(version => version.VersionNumber)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (documentVersion is null) return NotFound();
+
+        if (documentVersion.ScanStatus is "Pending" or "Quarantined" or "Failed" || documentVersion.VerificationStatus is "Quarantined" or "Rejected")
+            return StatusCode(423, new { status = "Document is not available for download or review until release." });
+
+        var stream = await documentStorage.OpenReadAsync(documentVersion.StorageKey, cancellationToken);
         if (stream is null) return NotFound();
 
-        return File(stream, document.MimeType, document.OriginalFileName, enableRangeProcessing: false);
+        return File(stream, documentVersion.MimeType, documentVersion.OriginalFileName, enableRangeProcessing: false);
     }
 
     [HttpGet("applications")]
@@ -388,7 +434,7 @@ public sealed class VerificationController(
     {
         var user = await CurrentUserAsync(cancellationToken);
         if (user is null) return Unauthorized();
-        if (!await IsAdminAsync(user) || !user.TwoFactorEnabled) return StatusCode(403, new { status = "Verification administrator MFA is required." });
+        if (!await IsReadAdminAsync(user) || !HasVerifiedSessionMfa(user)) return StatusCode(403, new { status = "Verification administrator MFA is required." });
 
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -404,9 +450,40 @@ public sealed class VerificationController(
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 
-        var response = new List<object>();
-        foreach (var application in records)
-            response.Add(await MapApplicationAsync(application.Id, cancellationToken));
+        var applicationIds = records.Select(application => application.Id).ToArray();
+        var requirementsByApplication = await db.VerificationApplicationRequirements
+            .AsNoTracking()
+            .Where(item => applicationIds.Contains(item.ApplicationId))
+            .Select(item => new
+            {
+                item.ApplicationId,
+                Requirement = new VerificationRequirementResponse
+                {
+                    Id = item.RequirementVersion.Requirement.Id,
+                    RequirementVersionId = item.RequirementVersionId,
+                    Code = item.RequirementVersion.Requirement.Code,
+                    Name = item.RequirementVersion.Requirement.Name,
+                    Classification = item.RequirementVersion.Requirement.Classification,
+                    Blocking = item.Blocking,
+                    IsDemonstration = item.RequirementVersion.Requirement.IsDemonstration,
+                    Status = item.Status
+                }
+            })
+            .ToListAsync(cancellationToken);
+
+        var response = records.Select(application => new VerificationApplicationResponse
+        {
+            Id = application.Id,
+            Reference = application.Reference,
+            OrganizationId = application.OrganizationId,
+            Status = application.Status,
+            CreatedAtUtc = application.CreatedAtUtc,
+            SubmittedAtUtc = application.SubmittedAtUtc,
+            Requirements = requirementsByApplication
+                .Where(item => item.ApplicationId == application.Id)
+                .Select(item => item.Requirement)
+                .ToArray()
+        }).ToArray();
 
         return Ok(new { page, pageSize, items = response });
     }
@@ -417,7 +494,7 @@ public sealed class VerificationController(
     {
         var user = await CurrentUserAsync(cancellationToken);
         if (user is null) return Unauthorized();
-        if (!await IsReviewAdminAsync(user) || !user.TwoFactorEnabled) return StatusCode(403, new { status = "Verification administrator MFA is required." });
+        if (!await IsReviewAdminAsync(user) || !HasVerifiedSessionMfa(user)) return StatusCode(403, new { status = "Verification administrator MFA is required." });
 
         var evidence = await db.VerificationEvidence
             .Include(item => item.ApplicationRequirement)
@@ -425,17 +502,34 @@ public sealed class VerificationController(
             .FirstOrDefaultAsync(item => item.Id == evidenceId && item.ApplicationId == applicationId, cancellationToken);
         if (evidence is null) return NotFound();
 
+        var evidenceApplication = await db.VerificationApplications.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == applicationId, cancellationToken);
+        if (evidenceApplication is null || evidenceApplication.Status is not ("Submitted" or "Assigned" or "UnderReview" or "Resubmitted"))
+            return Conflict(new { status = "Evidence cannot be reviewed in the current application state." });
+
         if (request.Status is not ("Approved" or "Rejected"))
         {
             ModelState.AddModelError(nameof(request.Status), "Only Approved or Rejected is allowed.");
             return ValidationProblem(ModelState);
         }
 
+        if (!evidence.DocumentVersionId.HasValue)
+            return Conflict(new { status = "Evidence is missing an exact document version reference." });
+
+        var documentVersion = await db.DocumentVersions
+            .FirstOrDefaultAsync(version => version.Id == evidence.DocumentVersionId.Value && version.DocumentId == evidence.DocumentId, cancellationToken);
+        if (documentVersion is null)
+            return Conflict(new { status = "Evidence document version no longer exists." });
+
+        if (documentVersion.ScanStatus is "Pending" or "Quarantined" or "Failed" || documentVersion.VerificationStatus is "Quarantined" or "Rejected")
+            return Conflict(new { status = "Evidence cannot be reviewed until document scan release is complete." });
+
         evidence.Status = request.Status;
         evidence.ReviewerUserId = user.Id;
         evidence.ReviewedAtUtc = DateTimeOffset.UtcNow;
         evidence.ReviewReason = request.Reason;
 
+        documentVersion.VerificationStatus = request.Status;
         evidence.Document.VerificationStatus = request.Status;
         evidence.Document.ReviewerUserId = user.Id;
         evidence.Document.ReviewedAtUtc = DateTimeOffset.UtcNow;
@@ -451,15 +545,22 @@ public sealed class VerificationController(
     {
         var user = await CurrentUserAsync(cancellationToken);
         if (user is null) return Unauthorized();
-        if (!await IsAdminAsync(user) || !user.TwoFactorEnabled) return StatusCode(403, new { status = "Verification administrator MFA is required." });
+        if (!await IsReviewAdminAsync(user) || !HasVerifiedSessionMfa(user)) return StatusCode(403, new { status = "Verification administrator MFA is required." });
 
         var application = await db.VerificationApplications.FirstOrDefaultAsync(item => item.Id == applicationId, cancellationToken);
         if (application is null) return NotFound();
+        if (application.Status is not ("Submitted" or "Assigned" or "UnderReview" or "Resubmitted"))
+            return Conflict(new { status = "Application cannot receive a decision in the current state." });
         if (request.Decision is not ("Approved" or "Rejected" or "AdditionalInformationRequired" or "Suspended"))
         {
             ModelState.AddModelError(nameof(request.Decision), "Unsupported verification decision.");
             return ValidationProblem(ModelState);
         }
+
+        var reviewerOwnsOrganization = await db.OrganizationMembers.AsNoTracking()
+            .AnyAsync(member => member.OrganizationId == application.OrganizationId && member.UserId == user.Id && member.Status == "Active", cancellationToken);
+        if (reviewerOwnsOrganization)
+            return StatusCode(403, new { status = "Administrators cannot decide verification for their own organization." });
 
         if (request.Decision == "Approved")
         {
@@ -506,37 +607,22 @@ public sealed class VerificationController(
         if (user is null) return Unauthorized();
         if (!await CanManageOrganizationAsync(user, organizationId, cancellationToken)) return NotFound();
 
-        var approvedApplication = await db.VerificationApplications
-            .AsNoTracking()
-            .Where(application => application.OrganizationId == organizationId && application.Status == "Approved")
-            .OrderByDescending(application => application.DecisionAtUtc)
-            .FirstOrDefaultAsync(cancellationToken);
+        var capabilityNames = new[] { "BrowseMarketplace", "CreatePurchaseRequirement", "PublishSupplierListing", "RespondToRfq" };
+        var response = new List<TradingEligibilityResponse>();
 
-        var eligible = approvedApplication is not null;
-        var reasons = eligible
-            ? new[] { "Organization has an approved platform verification application." }
-            : new[] { "A complete approved verification application is required." };
-
-        foreach (var capability in new[] { "BrowseMarketplace", "CreatePurchaseRequirement", "PublishSupplierListing", "RespondToRfq" })
+        foreach (var capability in capabilityNames)
         {
-            db.TradingEligibilityEvaluations.Add(new TradingEligibilityEvaluation
+            var eligible = await eligibilityService.IsEligibleAsync(organizationId, capability, cancellationToken);
+            response.Add(new TradingEligibilityResponse
             {
-                OrganizationId = organizationId,
                 Capability = capability,
                 Eligible = eligible,
-                ReasonsJson = System.Text.Json.JsonSerializer.Serialize(reasons),
-                VerificationApplicationId = approvedApplication?.Id,
-                EvaluatedAtUtc = DateTimeOffset.UtcNow
+                Reasons = eligible
+                    ? new[] { "Account, organization, membership, role and verification evidence are currently eligible." }
+                    : new[] { "A current approved verification scope and applicable evidence are required." }
             });
         }
-        await db.SaveChangesAsync(cancellationToken);
 
-        var response = reasons.Select(reason => new TradingEligibilityResponse
-        {
-            Capability = "OrganizationVerification",
-            Eligible = eligible,
-            Reasons = reasons
-        }).ToArray();
         return Ok(response);
     }
 
