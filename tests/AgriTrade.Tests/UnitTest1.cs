@@ -55,3 +55,27 @@ public class AgriTradeDbContextTests
         Assert.Contains(audit.GetIndexes(), index => index.Properties.Count == 3);
     }
 }
+
+public class DevelopmentEmailDeliveryAdapterTests
+{
+    [Fact]
+    public async Task LocalAdapterRetainsVerificationAndResetLinksForTesting()
+    {
+        var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<AgriTrade.Api.Identity.DevelopmentEmailDeliveryAdapter>.Instance;
+        var adapter = new AgriTrade.Api.Identity.DevelopmentEmailDeliveryAdapter(logger);
+        var user = new AgriTrade.Api.Identity.ApplicationUser
+        {
+            Id = Guid.CreateVersion7(),
+            Email = "verification@example.com",
+            NormalizedEmail = "VERIFICATION@EXAMPLE.COM"
+        };
+
+        await adapter.SendEmailVerificationAsync(user, "http://localhost/verify/test", CancellationToken.None);
+        await adapter.SendPasswordResetAsync(user, "http://localhost/reset/test", CancellationToken.None);
+
+        Assert.True(adapter.TryGetVerificationLink(user.Email!, out var verificationLink));
+        Assert.Equal("http://localhost/verify/test", verificationLink);
+        Assert.True(adapter.TryGetResetLink(user.Email!, out var resetLink));
+        Assert.Equal("http://localhost/reset/test", resetLink);
+    }
+}

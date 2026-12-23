@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -40,10 +41,15 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
     options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     options.Lockout.MaxFailedAccessAttempts = 5;
     options.User.RequireUniqueEmail = true;
-    options.SignIn.RequireConfirmedEmail = false;
+    options.SignIn.RequireConfirmedEmail = true;
 })
 .AddEntityFrameworkStores<AgriTradeDbContext>()
 .AddDefaultTokenProviders();
+
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.FromMinutes(5);
+});
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -85,7 +91,33 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+
+    options.AddPolicy("identity-sensitive", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 });
+
+if (builder.Environment.IsDevelopment())
+{
+    var keyDirectory = Path.Combine(builder.Environment.ContentRootPath, ".local-data-protection-keys");
+    Directory.CreateDirectory(keyDirectory);
+    builder.Services.AddDataProtection().SetApplicationName("AgriTradeNexus").PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+}
+else
+{
+    builder.Services.AddDataProtection()
+        .SetApplicationName("AgriTradeNexus")
+        .SetDefaultKeyLifetime(TimeSpan.FromDays(14));
+}
+
+builder.Services.AddSingleton<IEmailDeliveryAdapter, DevelopmentEmailDeliveryAdapter>();
 
 var app = builder.Build();
 

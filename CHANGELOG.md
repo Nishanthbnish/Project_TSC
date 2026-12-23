@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-23 — Milestone 3.1 identity completion and hardening
+- Added framework-managed email verification and password reset workflows.
+- Added TOTP setup, verification, recovery codes and MFA login challenge APIs.
+- Added platform administrator provisioning foundation.
+- Added invitation acceptance/cancellation and member lifecycle APIs.
+- Added security stamp invalidation and final-owner protections.
+- Added verification, reset, MFA, invitation and administrator frontend routes.
+- Added Playwright smoke tests: 2 passed.
+- Backend tests: 3 passed.
+- Unverified login was verified as HTTP 403.
+
 ## 2026-12-23 — Milestone 3 identity and organization foundation
 - Added ASP.NET Core Identity with PostgreSQL persistence.
 - Added secure cookie login, logout, lockout and session endpoints.

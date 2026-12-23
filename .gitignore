@@ -27,3 +27,10 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local Data Protection keys
+src/backend/AgriTrade.Api/.local-data-protection-keys/
+
+# Playwright output
+src/frontend/test-results/
+src/frontend/playwright-report/

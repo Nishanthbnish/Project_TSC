@@ -18,7 +18,8 @@ namespace AgriTrade.Api.Controllers;
 public sealed class OrganizationsController(
     AgriTradeDbContext dbContext,
     UserManager<ApplicationUser> userManager,
-    SignInManager<ApplicationUser> signInManager) : ControllerBase
+    SignInManager<ApplicationUser> signInManager,
+    IEmailDeliveryAdapter emailDelivery) : ControllerBase
 {
     private static readonly HashSet<string> AllowedTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -360,8 +361,212 @@ public sealed class OrganizationsController(
         });
         await dbContext.SaveChangesAsync(cancellationToken);
 
+        var invitationLink = $"http://localhost:3000/invitations/accept?organizationId={organizationId}&invitationId={invitation.Id}&token={Uri.EscapeDataString(token)}";
+        await emailDelivery.SendOrganizationInvitationAsync(normalizedEmail, invitationLink, cancellationToken);
+
         return Created($"/api/v1/organizations/{organizationId}/members/invitations/{invitation.Id}",
-            new { invitationId = invitation.Id, expiresAtUtc = invitation.ExpiresAtUtc, developmentToken = HttpContext.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment() ? token : null });
+            new { invitationId = invitation.Id, expiresAtUtc = invitation.ExpiresAtUtc });
+    }
+
+    [Authorize]
+    [HttpPost("{organizationId:guid}/invitations/{invitationId:guid}/accept")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcceptInvitation(Guid organizationId, Guid invitationId, [FromBody] AcceptOrganizationInvitationRequest request, CancellationToken cancellationToken)
+    {
+        var user = await CurrentUserAsync(cancellationToken);
+        if (user is null) return Unauthorized();
+
+        var invitation = await dbContext.OrganizationInvitations
+            .FirstOrDefaultAsync(item => item.Id == invitationId && item.OrganizationId == organizationId, cancellationToken);
+        if (invitation is null) return NotFound();
+        if (invitation.Status != "Pending") return Conflict(ProblemDetailsFactoryExtensions.Problem("Invitation already used", "This invitation is no longer pending.", 409));
+        if (invitation.ExpiresAtUtc <= DateTimeOffset.UtcNow)
+        {
+            invitation.Status = "Expired";
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return Conflict(ProblemDetailsFactoryExtensions.Problem("Invitation expired", "This invitation has expired.", 409));
+        }
+
+        if (!string.Equals(user.NormalizedEmail, invitation.EmailNormalized, StringComparison.OrdinalIgnoreCase))
+            return StatusCode(403, ProblemDetailsFactoryExtensions.Problem("Invitation cannot be redeemed", "This invitation belongs to a different account.", 403));
+
+        var tokenBytes = Convert.FromHexString(request.Token);
+        var suppliedHash = SHA256.HashData(tokenBytes);
+        var storedHash = Convert.FromHexString(invitation.TokenHash);
+        if (!CryptographicOperations.FixedTimeEquals(suppliedHash, storedHash))
+            return BadRequest(ProblemDetailsFactoryExtensions.Problem("Invalid invitation", "The invitation token is invalid.", 400));
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var membership = await dbContext.OrganizationMembers
+                .FirstOrDefaultAsync(item => item.OrganizationId == organizationId && item.UserId == user.Id, cancellationToken);
+            if (membership is not null)
+                return Conflict(ProblemDetailsFactoryExtensions.Problem("Duplicate membership", "The account is already a member of this organization.", 409));
+
+            membership = new OrganizationMember
+            {
+                OrganizationId = organizationId,
+                UserId = user.Id,
+                IsOwner = false,
+                Status = "Active"
+            };
+            dbContext.OrganizationMembers.Add(membership);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            dbContext.OrganizationMemberRoles.Add(new OrganizationMemberRole
+            {
+                OrganizationMemberId = membership.Id,
+                Role = invitation.AccessRole
+            });
+
+            invitation.Status = "Accepted";
+            invitation.AcceptedAtUtc = DateTimeOffset.UtcNow;
+            dbContext.AuditEvents.Add(new AuditEvent
+            {
+                ActorUserId = user.Id,
+                OrganizationId = organizationId,
+                EventType = "OrganizationInvitationAccepted",
+                EntityType = "OrganizationInvitation",
+                EntityId = invitation.Id.ToString(),
+                Result = "Succeeded",
+                CorrelationId = HttpContext.TraceIdentifier
+            });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            await signInManager.SignInWithClaimsAsync(user, isPersistent: true,
+                new[]
+                {
+                    new Claim("organization_id", organizationId.ToString()),
+                    new Claim("organization_reference", (await dbContext.Organizations.AsNoTracking().Where(org => org.Id == organizationId).Select(org => org.Reference).SingleAsync(cancellationToken)))
+                });
+
+            return Ok(new { status = "Invitation accepted.", organizationId });
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    [Authorize]
+    [HttpPost("{organizationId:guid}/invitations/{invitationId:guid}/cancel")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelInvitation(Guid organizationId, Guid invitationId, CancellationToken cancellationToken)
+    {
+        var user = await CurrentUserAsync(cancellationToken);
+        if (user is null) return Unauthorized();
+
+        var requester = await dbContext.OrganizationMembers
+            .FirstOrDefaultAsync(member => member.OrganizationId == organizationId && member.UserId == user.Id && member.Status == "Active", cancellationToken);
+        if (requester is null) return NotFound();
+        if (!requester.IsOwner) return StatusCode(403, ProblemDetailsFactoryExtensions.Problem("Forbidden", "Only the organization owner can cancel invitations.", 403));
+
+        var invitation = await dbContext.OrganizationInvitations
+            .FirstOrDefaultAsync(item => item.Id == invitationId && item.OrganizationId == organizationId, cancellationToken);
+        if (invitation is null) return NotFound();
+        if (invitation.Status != "Pending") return Conflict(ProblemDetailsFactoryExtensions.Problem("Invitation already resolved", "This invitation is no longer pending.", 409));
+
+        invitation.Status = "Cancelled";
+        dbContext.AuditEvents.Add(new AuditEvent
+        {
+            ActorUserId = user.Id,
+            OrganizationId = organizationId,
+            EventType = "OrganizationInvitationCancelled",
+            EntityType = "OrganizationInvitation",
+            EntityId = invitation.Id.ToString(),
+            Result = "Succeeded",
+            CorrelationId = HttpContext.TraceIdentifier
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { status = "Invitation cancelled." });
+    }
+
+    [Authorize]
+    [HttpPut("{organizationId:guid}/members/{memberId:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateMember(Guid organizationId, Guid memberId, [FromBody] UpdateMemberRequest request, CancellationToken cancellationToken)
+    {
+        var user = await CurrentUserAsync(cancellationToken);
+        if (user is null) return Unauthorized();
+
+        var requester = await dbContext.OrganizationMembers
+            .FirstOrDefaultAsync(member => member.OrganizationId == organizationId && member.UserId == user.Id && member.Status == "Active", cancellationToken);
+        if (requester is null) return NotFound();
+
+        var isAdmin = requester.IsOwner || await dbContext.OrganizationMemberRoles
+            .AnyAsync(role => role.OrganizationMemberId == requester.Id && role.Role == "OrganizationAdministrator", cancellationToken);
+        if (!isAdmin) return StatusCode(403, ProblemDetailsFactoryExtensions.Problem("Forbidden", "You cannot manage organization members.", 403));
+
+        var member = await dbContext.OrganizationMembers
+            .FirstOrDefaultAsync(item => item.Id == memberId && item.OrganizationId == organizationId, cancellationToken);
+        if (member is null) return NotFound();
+
+        if (member.IsOwner && request.Status == "Removed")
+            return Conflict(ProblemDetailsFactoryExtensions.Problem("Owner removal prohibited", "Organization owners cannot be removed through this operation.", 409));
+
+        if (request.Status is not ("Active" or "Suspended" or "Removed"))
+        {
+            ModelState.AddModelError(nameof(request.Status), "Unsupported membership status.");
+            return ValidationProblem(ModelState);
+        }
+
+        if (request.Status == "Removed" || request.Status == "Suspended")
+        {
+            var activeOwners = await dbContext.OrganizationMembers.CountAsync(item => item.OrganizationId == organizationId && item.IsOwner && item.Status == "Active", cancellationToken);
+            if (member.IsOwner && activeOwners <= 1)
+                return Conflict(ProblemDetailsFactoryExtensions.Problem("Last owner protected", "The final active owner cannot be suspended or removed.", 409));
+        }
+
+        if (request.Status == "Removed") member.Status = "Removed";
+        if (request.Status == "Suspended")
+        {
+            member.Status = "Suspended";
+            member.SuspendedAtUtc = DateTimeOffset.UtcNow;
+        }
+        if (request.Status == "Active")
+        {
+            member.Status = "Active";
+            member.SuspendedAtUtc = null;
+        }
+
+        var memberUser = await userManager.FindByIdAsync(member.UserId.ToString());
+        if (memberUser is not null)
+            await userManager.UpdateSecurityStampAsync(memberUser);
+
+        var existingRoles = await dbContext.OrganizationMemberRoles
+            .Where(role => role.OrganizationMemberId == member.Id)
+            .ToListAsync(cancellationToken);
+        dbContext.OrganizationMemberRoles.RemoveRange(existingRoles);
+
+        foreach (var roleName in request.AccessRoles.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (roleName.Equals("OrganizationOwner", StringComparison.OrdinalIgnoreCase) && !requester.IsOwner)
+                continue;
+            dbContext.OrganizationMemberRoles.Add(new OrganizationMemberRole
+            {
+                OrganizationMemberId = member.Id,
+                Role = roleName
+            });
+        }
+
+        dbContext.AuditEvents.Add(new AuditEvent
+        {
+            ActorUserId = user.Id,
+            OrganizationId = organizationId,
+            EventType = "OrganizationMemberUpdated",
+            EntityType = "OrganizationMember",
+            EntityId = member.Id.ToString(),
+            Result = "Succeeded",
+            CorrelationId = HttpContext.TraceIdentifier,
+            Details = $"Status={member.Status};Roles={string.Join(',', request.AccessRoles)}"
+        });
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { memberId = member.Id, status = member.Status });
     }
 
     private static OrganizationResponse Map(Organization organization, OrganizationMember membership, IReadOnlyCollection<string> businessRoles)

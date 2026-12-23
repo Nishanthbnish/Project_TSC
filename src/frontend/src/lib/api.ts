@@ -92,4 +92,47 @@ export async function getApiHealth(path: "/health/live" | "/health/ready") {
   }
 }
 
+export async function resendEmailVerification(email: string) {
+  return apiMutate("/api/v1/auth/email-verification/resend", { email });
+}
+
+export async function verifyEmail(userId: string, token: string) {
+  return apiMutate("/api/v1/auth/email-verification/verify", { userId, token });
+}
+
+export async function requestPasswordReset(email: string) {
+  return apiMutate("/api/v1/auth/password-reset/request", { email });
+}
+
+export async function confirmPasswordReset(userId: string, token: string, newPassword: string) {
+  return apiMutate("/api/v1/auth/password-reset/confirm", { userId, token, newPassword });
+}
+
+export async function getMfaStatus() {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/mfa/status`, { credentials: "include", cache: "no-store" });
+  if (!response.ok) throw new Error("Unable to load MFA status.");
+  return await response.json() as { enabled: boolean; hasRecoveryCodes: boolean };
+}
+
+export async function setupMfa() {
+  const csrf = await getCsrfToken();
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/mfa/setup`, {
+    method: "POST", credentials: "include", headers: { "Content-Type": "application/json", [csrf.headerName]: csrf.requestToken }, body: "{}"
+  });
+  if (!response.ok) throw new Error("Unable to prepare MFA setup.");
+  return await response.json() as { sharedKey: string; authenticatorUri: string };
+}
+
+export async function verifyMfa(code: string) {
+  return apiMutate("/api/v1/auth/mfa/verify", { code });
+}
+
+export async function acceptOrganizationInvitation(organizationId: string, invitationId: string, token: string) {
+  return apiMutate(`/api/v1/organizations/${organizationId}/invitations/${invitationId}/accept`, { token });
+}
+
+export async function loginUserMfa(code: string, rememberMe: boolean) {
+  return apiMutate("/api/v1/auth/login/mfa", { code, rememberMe });
+}
+
 export const apiConfig = { baseUrl: API_BASE_URL };

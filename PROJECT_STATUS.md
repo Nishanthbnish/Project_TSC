@@ -1,7 +1,7 @@
 # Project Status
 
 ## Current phase
-Milestone 3 — Identity, Authentication and Organization Management; implementation complete, independent review pending
+Milestone 3.1 — Identity Completion, Security Hardening and Enterprise Validation; implementation substantially complete, independent review pending
 
 ## Completed work
 - Reviewed architecture, database design and authorization documents.
@@ -15,16 +15,28 @@ Milestone 3 — Identity, Authentication and Organization Management; implementa
 - Verified public access is denied with 401.
 - Verified buyer cross-tenant supplier access is denied with 404.
 - Verified frontend and backend builds and health endpoints.
+- Added framework-managed email verification and password-reset tokens.
+- Added local development email adapter and verification/reset/invitation browser flows.
+- Enforced confirmed-email login policy.
+- Added TOTP setup, verification, recovery-code and MFA login APIs.
+- Added local-development platform administrator provisioning foundation.
+- Added invitation acceptance/cancellation and member update/suspend/reactivate/remove APIs.
+- Added security stamp invalidation for membership revocation.
+- Added local Data Protection key persistence and security-stamp validation.
+- Added frontend verification, forgot/reset, MFA and invitation pages.
+- Added Playwright smoke test suite.
 
 ## Test results
 - Backend build: passed.
-- Backend tests: 2 passed, 0 failed.
-- Frontend production build: passed.
+- Backend tests: 3 passed, 0 failed.
+- Frontend build: passed.
 - Frontend lint: passed.
-- Database migration: applied and verified.
-- Public organization API: 401 without authentication.
-- Cross-tenant organization API: 404 without membership.
-- Health live/readiness endpoints: passed.
+- Playwright tests: 2 passed, 0 failed.
+- Unverified account login: 403 verified.
+- Password reset request: enumeration-safe 202 response verified.
+- Database readiness: passed.
+- Public organization access: 401 verified.
+- Cross-tenant organization access: 404 verified.
 
 ## Known limitations
 - No external OIDC provider or email delivery provider is connected.
@@ -39,5 +51,20 @@ Milestone 3 — Identity, Authentication and Organization Management; implementa
 - Approve the organization permission matrix and platform administrator provisioning mechanism.
 - Approve retention and security-event policy.
 
+## Remaining blockers
+- External email provider integration.
+- External OIDC production identity-provider integration.
+- Complete native PostgreSQL automated integration-test database setup.
+- Full MFA and password-reset browser journeys.
+- Full invitation and membership lifecycle browser journeys.
+- Production Data Protection key storage.
+- Independent security review.
+
+## Documentation
+- `documents/identity/MILESTONE_3_1_DESIGN.md`
+- `documents/identity/MILESTONE_3_1_COMPLETION.md`
+- `documents/testing/REQUIREMENT_TEST_TRACEABILITY.md`
+- `documents/identity/IDENTITY_ORGANIZATION_ARCHITECTURE.md`
+
 ## Next recommended action
-Stop feature development. Await independent architectural and security review before Milestone 4 trade and product modules.
+Stop feature development. Await independent architectural and security review before Milestone 4 business verification and document management.

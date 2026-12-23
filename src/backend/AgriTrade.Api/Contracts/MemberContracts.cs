@@ -15,3 +15,8 @@ public sealed class UpdateMemberRequest
     [Required, MaxLength(32)] public string Status { get; set; } = "Active";
     public IReadOnlyCollection<string> AccessRoles { get; set; } = Array.Empty<string>();
 }
+
+public sealed class AcceptOrganizationInvitationRequest
+{
+    [Required, MaxLength(128)] public string Token { get; set; } = string.Empty;
+}
