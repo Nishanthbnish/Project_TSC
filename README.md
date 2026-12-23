@@ -1,62 +1,65 @@
 # AgriTrade Nexus
 
-AgriTrade Nexus is a modular enterprise agricultural B2B marketplace and supply-chain platform for the initial Indian market, designed for controlled international expansion.
+AgriTrade Nexus is an enterprise agricultural trade platform currently in Phase 1 engineering foundation.
 
-## Current state
+## Current runtime
 
-- Phase: 1 — Engineering Foundation
-- Frontend: Next.js, React, TypeScript and Tailwind CSS
-- Backend: ASP.NET Core .NET 10 modular monolith foundation
-- Database: PostgreSQL through Docker Compose for local development
-- Cloud resources: not provisioned
-- Government, banking and regulatory integrations: not implemented or assumed
+- Frontend: `http://localhost:3000`
+- Backend API: `http://localhost:5099`
+- OpenAPI: `http://localhost:5099/openapi/v1.json`
+- Live health: `http://localhost:5099/health/live`
+- Database readiness: `http://localhost:5099/health/ready`
+- PostgreSQL: native PostgreSQL 18, local database `agritrade`
 
-## Repository structure
+## Implemented foundation
 
-- `MASTER_SPECIFICATION.md` — source product requirements
-- `AGENTS.md` — repository engineering rules
-- `src/frontend` — Next.js web application
-- `src/backend/AgriTrade.Api` — ASP.NET Core API foundation
-- `tests/AgriTrade.Tests` — backend xUnit foundation
-- `docker-compose.yml` — local PostgreSQL service
-- Phase 0 architecture and implementation documents in the repository root
+- Next.js frontend scaffold.
+- ASP.NET Core .NET 10 API scaffold.
+- EF Core 10 and Npgsql PostgreSQL provider.
+- Local database and application role.
+- Initial EF migration creating `foundation_health_records`.
+- Database-ready health endpoint.
+- CORS for `http://localhost:3000`.
+- One DbContext model test.
+
+Business modules, authentication and tenant isolation are not implemented yet.
 
 ## Prerequisites
 
-- Node.js 24 or a supported compatible release
-- npm 11 or a compatible release
-- .NET SDK 10.0
-- Docker Desktop with Compose
+- Windows
+- .NET SDK 10
+- Node.js and npm
+- Native PostgreSQL 18
+- ASP.NET development user secrets for the local connection string
 
-## Local setup
+## Configure local database secret
 
 ```powershell
-cd "C:\Users\nissanil\OneDrive - Publicis Groupe\Documents\Project_TSC"
-docker compose up -d postgres
-npm --prefix src/frontend install
-npm --prefix src/frontend run dev
-dotnet run --project src/backend/AgriTrade.Api/AgriTrade.Api.csproj
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=agritrade;Username=agritrade;Password=<local-secret>" --project src/backend/AgriTrade.Api/AgriTrade.Api.csproj
 ```
 
-## Validation
+## Start and validate
 
 ```powershell
-npm --prefix src/frontend run build
+powershell -ExecutionPolicy Bypass -File .\scripts\start-local.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\check-health.ps1
 dotnet build src/backend/AgriTrade.slnx
 dotnet test src/backend/AgriTrade.slnx --no-build
 ```
 
+## Database setup
+
+See:
+
+- `documents/database/LOCAL_DATABASE_SETUP.md`
+- `documents/testing/LOCAL_EXECUTION_VALIDATION.md`
+
+Do not commit database passwords or use Docker/SQLite as a substitute for this PostgreSQL foundation.
+
 ## Repository rules
 
-- Read `AGENTS.md` before implementation.
-- Follow `MASTER_SPECIFICATION.md` as the source of truth.
-- Work incrementally and obtain approval for each milestone.
-- Do not claim regulatory, security or integration compliance without evidence.
-- Update `PROJECT_STATUS.md` and `CHANGELOG.md` after each milestone.
-
-## Next action
-Owner review of Phase 0 documents and decisions, especially:
-1. Identity provider
-2. Initial cloud topology and region
-3. Verified India–US compliance scope and specialist ownership
-4. MVP approval before Phase 1 implementation
+- Follow `MASTER_SPECIFICATION.md` and `AGENTS.md`.
+- Do not claim database-backed or end-to-end functionality that is not implemented.
+- Do not commit passwords or local secrets.
+- Do not provision paid cloud infrastructure without approval.
+- Wait for independent architectural review before implementing business features.

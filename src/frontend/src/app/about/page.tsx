@@ -1,0 +1,5 @@
+import type { Metadata } from "next";
+import { PublicHeader } from "@/components/PublicHeader";
+import { PublicFooter } from "@/components/PublicFooter";
+export const metadata: Metadata = { title: "About" };
+export default function Page(){return <><PublicHeader/><main><section className="section"><div className="container-wide two-column"><div><div className="eyebrow">About AgriTrade Nexus</div><h1>Infrastructure for trusted agricultural trade</h1><p style={{ color:"#64748b", lineHeight:1.8 }}>AgriTrade Nexus is being developed as a modular B2B platform for organization verification, marketplace discovery, structured transactions, compliance readiness and supply-chain execution.</p></div><div className="panel" style={{ padding:28 }}><h3>Development boundary</h3><p style={{ color:"#64748b", lineHeight:1.7 }}>This frontend milestone establishes the public and workspace experience. Persistent organization, identity and business workflows remain separate approved milestones.</p></div></div></section></main><PublicFooter/></>;}

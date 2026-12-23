@@ -1,64 +1,40 @@
 # Project Status
 
 ## Current phase
-Phase 1 — Engineering Foundation
+Frontend Design System and Application Foundation — completed; awaiting independent project owner review
 
 ## Completed work
-- Phase 0 product, architecture and database foundation remains available.
-- Added .NET 10 SDK-based ASP.NET Core API and xUnit foundation.
-- Added Next.js 16 TypeScript, Tailwind and ESLint frontend foundation.
-- Added Docker Compose PostgreSQL local development service.
-- Added workspace instructions, VS Code tasks and extension recommendations.
-- Added root environment and build configuration files.
-
-## In-progress work
-- Backend foundation dependency selection.
-- Database and OpenTelemetry integration package pinning.
-- Final local launch and health-check verification.
-
-## Pending work
-- Organization and membership domain implementation.
-- Authentication and authorization integration.
-- PostgreSQL EF Core migrations.
-- CI/CD workflow implementation.
-- Detailed ERD and C4 diagrams.
-- Threat model and data classification policy.
-- Regulatory specialist review.
-
-## Architecture decisions
-See `ARCHITECTURE_DECISIONS.md`. Identity provider, hosting region, document storage and compliance source ownership remain open until their milestones.
-
-## Files created or modified
-- `src/frontend` Next.js workspace
-- `src/backend/AgriTrade.Api` ASP.NET Core API project
-- `tests/AgriTrade.Tests` xUnit test project
-- `src/backend/AgriTrade.slnx` solution
-- `docker-compose.yml`, `.env.example`, `Directory.Build.props`
-- `.github/copilot-instructions.md`, `.vscode/tasks.json`, `.vscode/extensions.json`
-- `README.md`, `CHANGELOG.md` and this status file
-
-## Tests executed
-- Next.js production build
-- ASP.NET Core solution build
-- xUnit test project discovery and execution
+- Replaced the Next.js starter homepage with the AgriTrade Nexus public website.
+- Added public routes for marketplace, buyers, suppliers, trade services, compliance and about.
+- Added enterprise design tokens, reusable cards, status badges, theme controls and responsive layouts.
+- Added login and buyer/supplier registration interfaces.
+- Added responsive application sidebar and top navigation.
+- Added buyer, supplier and administrator dashboard foundations.
+- Clearly marked unimplemented business modules and metrics as unavailable or planned.
+- Added implementation screenshots under `documents/designs/implementation`.
+- Verified the frontend build and lint.
 
 ## Test results
-- Frontend build: passed
-- Backend build: passed
-- Backend tests: 1 passed, 0 failed
+- Frontend production build: passed.
+- Frontend lint: passed after resolving theme state lint issue.
+- Backend build: passed.
+- Existing backend test: 1 passed, 0 failed.
+- PostgreSQL live and ready health endpoints: passed.
+- Browser routes: public homepage, registration, login and dashboard loaded successfully.
 
-## Known issues
-- The API does not yet implement persistent domain features or database connectivity.
-- OpenTelemetry and EF Core/Npgsql package integration is deferred until compatible secure versions are pinned.
-- Docker Desktop availability and container startup require local verification.
-- Government and partner integrations are intentionally not invented or assumed.
+## Remaining dependencies
+- Standards-compliant identity provider integration.
+- Organization and membership persistence APIs.
+- Authorized organization switching and route protection.
+- Marketplace, RFQ, quotation and order APIs.
+- Compliance, quality, document and shipment APIs.
+- Real dashboard metrics and server-side pagination.
 
-## Dependencies
-- Product owner approval for the Phase 1 engineering boundary
-- Identity provider decision
-- PostgreSQL local or managed environment
-- Cloud region and cost assumptions
-- Compliance/legal specialist access
+## Known limitations
+- Registration forms do not submit persistent data.
+- Login is disabled and must not be considered authentication.
+- Dashboard values are not simulated business metrics; unavailable values are shown as em dashes.
+- Public static content contains no fabricated customer, volume or certification claims.
 
-## Next recommended action
-Verify local Docker availability, then implement the first approved foundation milestone: organization identity context and PostgreSQL persistence.
+## Recommended next milestone
+Independent review of the frontend foundation, followed by organization registration and authentication implementation.

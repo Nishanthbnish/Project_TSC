@@ -1,69 +1,124 @@
-import Image from "next/image";
+import Link from "next/link";
+import {
+  ArrowRight,
+  BadgeCheck,
+  Boxes,
+  Check,
+  ClipboardCheck,
+  Factory,
+  Leaf,
+  MapPinned,
+  Search,
+  ShieldCheck,
+  Truck,
+  Wheat,
+} from "lucide-react";
+import { PublicHeader } from "@/components/PublicHeader";
+import { PublicFooter } from "@/components/PublicFooter";
+
+const categories = [
+  [Wheat, "Spices & coffee", "High-value crops and plantation commodities"],
+  [Leaf, "Rice, millets & pulses", "Staples with origin and grade visibility"],
+  [Boxes, "Fresh & processed foods", "From harvest to qualified supply"],
+  [Factory, "Packaging & inputs", "Materials supporting agricultural operations"],
+];
+
+const benefits = [
+  [BadgeCheck, "Verified organizations", "Review business information and permitted verification evidence before engagement."],
+  [Search, "Qualified discovery", "Search supply and requirements with product, quality and market filters."],
+  [ClipboardCheck, "Structured transactions", "Move from RFQ and quotations to orders with recorded commercial history."],
+  [Truck, "Connected execution", "Coordinate documents, quality evidence, logistics and delivery milestones."],
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <div className="site-shell">
+      <PublicHeader />
+      <main>
+        <section className="hero">
+          <div className="container-wide hero-grid">
+            <div>
+              <div className="eyebrow"><ShieldCheck size={16} /> Agricultural trade infrastructure</div>
+              <h1>Trade with confidence across the <span>agri-food supply chain.</span></h1>
+              <p className="hero-copy">AgriTrade Nexus connects verified buyers and suppliers, organizes commercial requirements and brings quality, compliance and logistics readiness into one enterprise workspace.</p>
+              <div className="hero-actions">
+                <Link className="btn btn-primary" href="/register">Register your organization <ArrowRight size={17} /></Link>
+                <Link className="btn btn-secondary" href="/marketplace">Explore marketplace</Link>
+              </div>
+            </div>
+            <div className="hero-panel" aria-label="Trade workflow preview">
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:14 }}>
+                <strong>Trade readiness</strong><span className="status status-green">In progress</span>
+              </div>
+              <div className="trade-line">
+                <div className="trade-node"><strong>Buyer requirement</strong><small>White pepper · 10 MT</small></div>
+                <ArrowRight className="trade-arrow" size={22} />
+                <div className="trade-node"><strong>Qualified supplier</strong><small>Verification evidence available</small></div>
+              </div>
+              <div className="trade-status"><BadgeCheck size={16} style={{ verticalAlign:"middle", marginRight:8 }} /> Commercial and document workflow organized</div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section" id="categories">
+          <div className="container-wide">
+            <div className="section-heading"><div className="eyebrow">Marketplace</div><h2>Organized for agricultural commerce</h2><p>Discover supply capabilities and trading requirements across diverse product groups with structured specifications.</p></div>
+            <div className="card-grid">
+              {categories.map(([Icon, title, description]) => {
+                const CategoryIcon = Icon as typeof Wheat;
+                return <article className="category-card" key={title as string}><div className="card-icon"><CategoryIcon size={21} /></div><h3>{title as string}</h3><p>{description as string}</p></article>;
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section className="section section-soft">
+          <div className="container-wide">
+            <div className="section-heading"><div className="eyebrow">Platform value</div><h2>Built for qualified B2B trade</h2><p>Connect commercial decisions with the evidence and operational context required to execute responsibly.</p></div>
+            <div className="card-grid">
+              {benefits.map(([Icon, title, description]) => {
+                const BenefitIcon = Icon as typeof BadgeCheck;
+                return <article className="feature-card" key={title as string}><div className="card-icon"><BenefitIcon size={21} /></div><h3>{title as string}</h3><p>{description as string}</p></article>;
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="container-wide two-column">
+            <div>
+              <div className="eyebrow">Trade readiness</div>
+              <h2 style={{ fontSize:"clamp(30px,4vw,44px)", lineHeight:1.1, letterSpacing:"-.035em", margin:"12px 0" }}>Compliance and quality at the center</h2>
+              <p style={{ color:"#64748b", lineHeight:1.75 }}>Prepare domestic and international transactions with visible requirements, document evidence and human review.</p>
+              <div className="check-list">
+                {["Country and product-specific requirement checklists","Quality specifications and laboratory evidence","Lot, batch and shipment traceability","Document version history and expiry visibility"].map((item) => <div className="check-item" key={item}><Check size={18} /><span>{item}</span></div>)}
+              </div>
+            </div>
+            <div className="hero-panel">
+              <div className="eyebrow">Domestic and international</div>
+              <h3 style={{ margin:"14px 0 8px" }}>One workflow, market-aware requirements</h3>
+              <p style={{ color:"#64748b", lineHeight:1.7 }}>Plan trade for India and future operating markets while preserving the exact regulatory context evaluated for each transaction.</p>
+              <div className="check-list"><div className="check-item"><MapPinned size={18}/><span>Origin and destination context</span></div><div className="check-item"><ShieldCheck size={18}/><span>Mandatory, conditional and advisory separation</span></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section section-soft">
+          <div className="container-wide">
+            <div className="section-heading"><div className="eyebrow">How it works</div><h2>From requirement to delivery</h2></div>
+            <div className="process-grid">
+              {[["01","Register","Create an organization profile and declare applicable business roles."],["02","Discover","Publish requirements or find relevant supplier capabilities."],["03","Negotiate","Compare quotations and preserve the commercial history."],["04","Execute","Coordinate documents, quality, shipment and delivery milestones."]].map(([number,title,copy]) => <article className="process-card" key={title}><span>{number}</span><h3>{title}</h3><p>{copy}</p></article>)}
+            </div>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="container-wide">
+            <div className="cta"><div><div className="eyebrow" style={{ color:"#bbf7d0" }}>Get started</div><h2 style={{ fontSize:34, margin:"10px 0" }}>Build a more trusted trade network</h2><p>Register as a buyer, supplier or an organization operating in multiple roles.</p></div><Link className="btn" style={{ background:"white", color:"#14532d", whiteSpace:"nowrap" }} href="/register">Create organization <ArrowRight size={17}/></Link></div>
+          </div>
+        </section>
       </main>
+      <PublicFooter />
     </div>
   );
 }
