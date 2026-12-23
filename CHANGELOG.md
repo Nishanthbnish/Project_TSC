@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-23 — Milestone 3 identity and organization foundation
+- Added ASP.NET Core Identity with PostgreSQL persistence.
+- Added secure cookie login, logout, lockout and session endpoints.
+- Added antiforgery initialization and cookie-authenticated API mutations.
+- Added organization, membership, business-role, invitation and audit entities.
+- Applied `20261223102537_Milestone3IdentityOrganizations` migration.
+- Added registration, login, organization creation/update/switch and membership APIs.
+- Connected login and buyer/supplier onboarding UI to real APIs.
+- Protected dashboard routing with session checks.
+- Verified real buyer/supplier persistence and cross-tenant denial.
+
 ## 2026-12-23 — Frontend design system and application foundation
 - Replaced the Next.js starter homepage with the AgriTrade Nexus public website.
 - Added public navigation and sections for marketplace, buyers, suppliers, trade services, compliance and company information.
@@ -35,3 +46,11 @@
 
 ## 2026-12-22 — Phase 0 initialization
 - Added the complete Phase 0 architectural documentation set.
+
+## 2026-12-23 — Milestone 3 validation
+- Verified registration and organization persistence through PostgreSQL.
+- Verified public API access returns 401.
+- Verified buyer cross-tenant organization access returns 404.
+- Backend tests passed: 2 succeeded, 0 failed.
+- Frontend build and lint passed.
+- Live and database-ready health endpoints passed.

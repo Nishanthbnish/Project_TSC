@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Bell,
@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { Brand } from "./Brand";
 import { ThemeToggle } from "./ThemeToggle";
+import { logoutUser } from "@/lib/api";
 
 const navItems = [
   ["Dashboard", "/dashboard", LayoutDashboard],
@@ -48,8 +49,14 @@ const navItems = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const handleLogout = async () => {
+    await logoutUser();
+    router.push("/login");
+  };
 
   return (
     <div className="app-shell">
@@ -70,7 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="app-topbar">
           <button className="icon-btn mobile-menu" type="button" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={19}/></button>
           <div className="app-search"><Search size={17}/><input aria-label="Global search" placeholder="Search organizations, RFQs, orders…" /></div>
-          <div className="app-top-actions"><button className="icon-btn" aria-label="Notifications"><Bell size={18}/></button><button className="icon-btn" aria-label="User account"><UserRound size={18}/></button><ThemeToggle /></div>
+          <div className="app-top-actions"><button className="icon-btn" aria-label="Notifications"><Bell size={18}/></button><button className="icon-btn" aria-label="User account" onClick={handleLogout}><UserRound size={18}/></button><ThemeToggle /></div>
         </header>
         <div className="app-content">{children}</div>
       </main>

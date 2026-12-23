@@ -43,3 +43,10 @@
 - **Status:** Open
 - **Recommendation:** Azure App Service or Container Apps, selected after cost and scaling estimates.
 - **Decision needed before:** Environment deployment
+
+## ADR-009: Local identity framework
+- **Status:** Approved for local development, OIDC adapter required for production.
+- **Decision:** Use ASP.NET Core Identity with PostgreSQL and HttpOnly cookie sessions for Milestone 3.
+- **Rationale:** Established credential storage and framework-managed security without a paid local identity dependency.
+- **Consequences:** Production must add an approved standards-compliant external identity provider or formally approve the local identity model.
+- **Security controls:** Lockout, required strong passwords, secure cookies, CSRF validation, audit events and backend membership checks.

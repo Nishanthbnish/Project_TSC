@@ -1,40 +1,43 @@
 # Project Status
 
 ## Current phase
-Frontend Design System and Application Foundation — completed; awaiting independent project owner review
+Milestone 3 — Identity, Authentication and Organization Management; implementation complete, independent review pending
 
 ## Completed work
-- Replaced the Next.js starter homepage with the AgriTrade Nexus public website.
-- Added public routes for marketplace, buyers, suppliers, trade services, compliance and about.
-- Added enterprise design tokens, reusable cards, status badges, theme controls and responsive layouts.
-- Added login and buyer/supplier registration interfaces.
-- Added responsive application sidebar and top navigation.
-- Added buyer, supplier and administrator dashboard foundations.
-- Clearly marked unimplemented business modules and metrics as unavailable or planned.
-- Added implementation screenshots under `documents/designs/implementation`.
-- Verified the frontend build and lint.
+- Reviewed architecture, database design and authorization documents.
+- Added ASP.NET Core Identity, organization, membership, invitation and audit persistence.
+- Applied migration `20261223102537_Milestone3IdentityOrganizations`.
+- Added secure cookie login, logout, session, lockout and antiforgery endpoints.
+- Added organization creation, listing, update and switching APIs.
+- Added member listing and invitation APIs.
+- Connected login and buyer/supplier onboarding UI to real APIs.
+- Verified buyer and supplier organization creation.
+- Verified public access is denied with 401.
+- Verified buyer cross-tenant supplier access is denied with 404.
+- Verified frontend and backend builds and health endpoints.
 
 ## Test results
-- Frontend production build: passed.
-- Frontend lint: passed after resolving theme state lint issue.
 - Backend build: passed.
-- Existing backend test: 1 passed, 0 failed.
-- PostgreSQL live and ready health endpoints: passed.
-- Browser routes: public homepage, registration, login and dashboard loaded successfully.
-
-## Remaining dependencies
-- Standards-compliant identity provider integration.
-- Organization and membership persistence APIs.
-- Authorized organization switching and route protection.
-- Marketplace, RFQ, quotation and order APIs.
-- Compliance, quality, document and shipment APIs.
-- Real dashboard metrics and server-side pagination.
+- Backend tests: 2 passed, 0 failed.
+- Frontend production build: passed.
+- Frontend lint: passed.
+- Database migration: applied and verified.
+- Public organization API: 401 without authentication.
+- Cross-tenant organization API: 404 without membership.
+- Health live/readiness endpoints: passed.
 
 ## Known limitations
-- Registration forms do not submit persistent data.
-- Login is disabled and must not be considered authentication.
-- Dashboard values are not simulated business metrics; unavailable values are shown as em dashes.
-- Public static content contains no fabricated customer, volume or certification claims.
+- No external OIDC provider or email delivery provider is connected.
+- MFA and password-reset email delivery are not implemented.
+- Invitation acceptance, membership suspension/removal and ownership transfer require additional implementation.
+- Complete organization access-role permission policies and platform administrator provisioning require separate review.
+- Playwright end-to-end coverage is not yet implemented.
 
-## Recommended next milestone
-Independent review of the frontend foundation, followed by organization registration and authentication implementation.
+## Independent review decisions required
+- Approve ASP.NET Core Identity for local development and the production identity migration strategy.
+- Approve cookie policy for the deployed environment.
+- Approve the organization permission matrix and platform administrator provisioning mechanism.
+- Approve retention and security-event policy.
+
+## Next recommended action
+Stop feature development. Await independent architectural and security review before Milestone 4 trade and product modules.
