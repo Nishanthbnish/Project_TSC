@@ -1220,6 +1220,61 @@ namespace AgriTrade.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("inventory_movements", "inventory");
                 });
 
+            modelBuilder.Entity("AgriTrade.Api.Inventory.Domain.InventoryQualityReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("EvidenceReference")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("InventoryLotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PreviousStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("ReviewType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ReviewerUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewerUserId");
+
+                    b.HasIndex("InventoryLotId", "ReviewedAtUtc", "Id");
+
+                    b.ToTable("quality_reviews", "inventory");
+                });
+
             modelBuilder.Entity("AgriTrade.Api.Inventory.Domain.InventoryReservation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2903,6 +2958,23 @@ namespace AgriTrade.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("InventoryLot");
 
                     b.Navigation("UnitOfMeasure");
+                });
+
+            modelBuilder.Entity("AgriTrade.Api.Inventory.Domain.InventoryQualityReview", b =>
+                {
+                    b.HasOne("AgriTrade.Api.Inventory.Domain.InventoryLot", "InventoryLot")
+                        .WithMany()
+                        .HasForeignKey("InventoryLotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AgriTrade.Api.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("InventoryLot");
                 });
 
             modelBuilder.Entity("AgriTrade.Api.Inventory.Domain.InventoryReservation", b =>

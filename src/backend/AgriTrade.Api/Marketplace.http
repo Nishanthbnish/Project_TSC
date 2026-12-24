@@ -49,3 +49,33 @@ Content-Type: application/json
 X-XSRF-TOKEN: <requestToken>
 
 { "name": "Haldi", "criteria": { "q": "haldi" } }
+
+### Filters available to the search form
+GET {{api}}/marketplace/filters
+
+### Specification, market and quantity filters
+GET {{api}}/marketplace/listings?spec=CURCUMIN_PCT:4..&market=IN&quantity=150&unitId=20000000-0000-4000-8000-000000000001
+
+### The requests below need an MFA-completed session cookie; changes also need the antiforgery token
+GET {{api}}/inventory/lots/00000000-0000-0000-0000-000000000000/quality-reviews?organizationId=00000000-0000-0000-0000-000000000000
+
+###
+POST {{api}}/inventory/lots/00000000-0000-0000-0000-000000000000/quality-reviews?organizationId=00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+X-XSRF-TOKEN: <requestToken>
+
+{ "status": "Released", "reason": "Internal inspection completed", "evidenceReference": "INSPECTION-001" }
+
+###
+GET {{api}}/listings/00000000-0000-0000-0000-000000000000/allocations?organizationId=00000000-0000-0000-0000-000000000000
+
+###
+PUT {{api}}/listings/00000000-0000-0000-0000-000000000000/allocations/00000000-0000-0000-0000-000000000000?organizationId=00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+X-XSRF-TOKEN: <requestToken>
+
+{ "quantity": 500, "reason": "Stock offered through this listing" }
+
+###
+DELETE {{api}}/listings/00000000-0000-0000-0000-000000000000/allocations/00000000-0000-0000-0000-000000000000?organizationId=00000000-0000-0000-0000-000000000000
+X-XSRF-TOKEN: <requestToken>

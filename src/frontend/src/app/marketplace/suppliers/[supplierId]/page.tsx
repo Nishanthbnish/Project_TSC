@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { errorMessage, ListingSummary, MarketplaceShell, Notice, useLoad, useSignedIn } from "@/components/marketplace/shared";
+import { DemoBadge, errorMessage, ListingSummary, MarketplaceShell, Notice, useLoad, useSignedIn } from "@/components/marketplace/shared";
 import { getSupplier, saveSupplier, searchListings } from "@/lib/marketplace";
 
 const loadListings = (supplierId: string) => searchListings(new URLSearchParams({ supplierId, pageSize: "6" }).toString());
@@ -40,6 +40,7 @@ function SupplierProfile() {
         <>
           <div className="panel market-card">
             <div className="market-muted">{item.reference}</div>
+            {item.isDemonstration && <DemoBadge />}
             <div>{[item.stateOrProvince, item.country].filter(Boolean).join(", ")} · {item.businessRoles.join(", ")}</div>
             {item.description && <p>{item.description}</p>}
             {/* Only web URLs are linked; supplier-provided values may use other schemes. */}

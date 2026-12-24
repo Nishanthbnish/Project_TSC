@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { errorMessage, MarketplaceShell, Notice, useLoad } from "@/components/marketplace/shared";
+import { DemoBadge, errorMessage, MarketplaceShell, Notice, useLoad } from "@/components/marketplace/shared";
 import { searchSuppliers, type SupplierCard } from "@/lib/marketplace";
 
 const loadSuppliers = (query: string) => searchSuppliers(query);
@@ -61,6 +61,7 @@ function Results({ query }: { query: string }) {
         {items.map(supplier => (
           <article className="panel market-card" key={supplier.id}>
             <div className="market-muted">{supplier.reference}</div>
+            {supplier.isDemonstration && <DemoBadge />}
             <h2><Link href={`/marketplace/suppliers/${supplier.id}`}>{supplier.name}</Link></h2>
             <div>{[supplier.stateOrProvince, supplier.country].filter(Boolean).join(", ")}</div>
             <div>{supplier.businessRoles.join(", ")}</div>

@@ -6,7 +6,8 @@ Base path `/api/v1`. Errors are RFC 9457 problem details. Marketplace routes are
 
 | Method and path | Notes |
 | --- | --- |
-| `GET /marketplace/listings` | `q, categoryId, productId, supplierId, originCountry, originRegion, grade, listingMode, unitId, maxMoq, currency, minPrice, maxPrice, maxLeadTimeDays, sort, cursor, pageSize, includeFacets` |
+| `GET /marketplace/listings` | `q, categoryId, productId, supplierId, originCountry, originRegion, grade, listingMode, unitId, maxMoq, currency, minPrice, maxPrice, maxLeadTimeDays, spec, processingMethod, market, quantity, publishedFrom, publishedTo, updatedFrom, updatedTo, sort, cursor, pageSize, includeFacets` |
+| `GET /marketplace/filters` | filterable attributes and target markets of visible listings |
 | `GET /marketplace/listings/{id}` | 404 when not visible to the caller |
 | `GET /marketplace/compare?id=&id=` | 2 to 5 distinct ids; returns `unavailableCount` |
 | `GET /marketplace/suppliers` | `q, country, cursor, pageSize` |
@@ -48,3 +49,21 @@ Inventory and listing **read** authorization was not re-reviewed in this milesto
 ## Antiforgery fix
 
 `Program.cs` now uses `AddControllersWithViews()`. With `AddControllers()` the antiforgery filter service was not registered and every `[ValidateAntiForgeryToken]` endpoint, including login, returned 500.
+
+## Filter rules
+
+- `spec=CODE:value` or `spec=CODE:min..max` (repeatable, at most 5). Unknown codes return 400. A listing's own value overrides the catalog value; a declared range must lie inside the requested range.
+- `processingMethod` matches the `PROCESSING_METHOD` attribute.
+- `market` is the seller's supply intention, not export clearance.
+- `quantity` requires `unitId`.
+- `currency` alone matches a visible price or a market's supported currency.
+
+## Inventory release and listing supply (Milestone 7.1)
+
+All require sign-in and MFA; changes need the antiforgery token. `organizationId` is a query parameter.
+
+| Method and path | Who (the owner is always allowed) |
+| --- | --- |
+| `GET, POST /inventory/lots/{lotId}/quality-reviews` | OrganizationAdministrator, InventoryManager, QualityManager |
+| `GET /listings/{id}/allocations`, `PUT, DELETE /listings/{id}/allocations/{lotId}` | OrganizationAdministrator, InventoryManager, SalesManager |
+| `PUT /listings/{id}/markets/{code}`, `PUT /listings/{id}/specifications/{attributeId}` | OrganizationAdministrator, SalesManager |

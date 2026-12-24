@@ -23,7 +23,7 @@ Prices: `Public` tiers are visible to everyone, `Authenticated` tiers to signed-
 ## Search
 
 - Keyword: case-insensitive substring over listing title, grade, product name, scientific name, active aliases and supplier trading name. A keyword starting `LST-` is an exact reference lookup. LIKE wildcards are escaped.
-- Filters: category (including its direct children), product, supplier, origin country and region, grade, listing mode, unit, maximum MOQ, currency, price range, maximum dispatch days.
+- Filters: category (including its direct children), product, supplier, origin country and region, grade, listing mode, unit, maximum MOQ, currency, price range, maximum dispatch days, typed specifications, processing method, target market, order quantity, publication and update dates.
 - Units: `maxMoq` uses the stored unit conversions. Price filters, price sorts and MOQ sort match one unit only. There is no currency conversion.
 - Facets: category, origin and listing mode over the whole filtered set, 20 values each.
 - Pagination: keyset cursor, at most 50 per page. The cursor is bound to the filters, sort and sign-in state.
@@ -50,10 +50,22 @@ Lists eligible suppliers with name, reference, country, state, description, webs
 
 A saved search stores the search criteria as `jsonb` and is run again against current data; results are not stored. Saved listings, suppliers and shortlist entries store ids only, and visibility is re-checked on every read, so withdrawn items show as unavailable. Limits per user: 100 saved listings, suppliers and searches; 20 shortlists of 100 entries. Limits are checked in the application and are not strict under concurrent requests.
 
-## Performance baseline
+## Stock and allocation (Milestone 7.1)
 
-**Not measured.** No load test or `EXPLAIN ANALYZE` baseline exists. Trigram indexes were added for name matching, but the keyword predicate is an `OR` across several tables and PostgreSQL may not use them. Price sorting and facets evaluate the whole filtered set. Capture execution plans with representative data before making any performance claim.
+An allocation earmarks lot stock for one listing; it is not an order reservation and does not change lot balances. Active allocations of a lot never exceed its available quantity, so the same stock cannot back two listings. Damage, quarantine or stock decreases trim the newest allocations, reservations cannot take allocated stock, and a lot leaving `Released` loses its allocations. Expired lots are excluded at query time. An `InStock` listing is visible only while sellable stock covers its minimum order quantity. `InventoryQualityReview` is the extension point for Milestone 12.
+
+## Performance
+
+Measured results are in `performance/benchmark-10000.md` and `benchmark-100000.md`: synthetic data in a throwaway database, one local machine, sequential requests. Rerun with:
+
+```powershell
+$env:AGRITRADE_BENCH = "10000,100000"
+$env:AGRITRADE_BENCH_OUT = "$PWD\documents\marketplace\performance"
+dotnet test tests\AgriTrade.Tests -c Release --filter SearchBaseline
+```
+
+The first 100,000 run missed targets for product reference (321 ms), name and alias search (about 1.2 s) and facets (2.7 s). Three changes fixed most of it: eligible supplier ids are loaded before the search so PostgreSQL can estimate them; product and supplier name matches are resolved to ids first; facets use one grouped query. Browse with facets remains above target at 811 ms P95 because the stock check runs for every in-stock listing. Eligibility is therefore read just before the listing query rather than inside it; a suspension applies from the next query.
 
 ## Not included
 
-Attribute/specification filters and market filters (no API creates listing specifications or markets), recommendations, RFQ, quotations, orders, payments and shipments.
+Recommendations, RFQ, quotations, orders, payments and shipments.

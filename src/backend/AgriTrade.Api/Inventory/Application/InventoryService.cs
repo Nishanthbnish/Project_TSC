@@ -2,6 +2,7 @@ using AgriTrade.Api.Audit;
 using AgriTrade.Api.Infrastructure.Persistence;
 using AgriTrade.Api.Inventory.Contracts;
 using AgriTrade.Api.Inventory.Domain;
+using AgriTrade.Api.Listings.Application;
 using AgriTrade.Api.Shared.Authorization;
 using Microsoft.EntityFrameworkCore;
 
@@ -173,6 +174,8 @@ public sealed class InventoryService(AgriTradeDbContext db)
 
         ValidateBalances(lot);
         lot.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        // Physical stock events are never blocked by listing allocations; the allocations shrink instead.
+        await LotAllocations.TrimAsync(db, lot, lot.AvailableQuantity, userId, movementType, correlationId, cancellationToken);
 
         db.InventoryMovements.Add(new InventoryMovement
         {
@@ -221,9 +224,11 @@ public sealed class InventoryService(AgriTradeDbContext db)
         var lot = await db.InventoryLots.FromSqlInterpolated($"SELECT * FROM inventory.inventory_lots WHERE \"Id\"={lotId} AND \"OrganizationId\"={organizationId} FOR UPDATE")
             .SingleOrDefaultAsync(cancellationToken);
         if (lot is null) throw new InventoryForbiddenException("Inventory lot not found or not authorized for this organization.");
-        if (lot.InventoryStatus != "Active" || lot.QualityStatus != "Approved") throw new InventoryConflictException("Only approved active lots may be reserved.");
+        if (lot.InventoryStatus != "Active" || lot.QualityStatus != LotQualityStatus.Released) throw new InventoryConflictException("Only released active lots may be reserved.");
         if (lot.ExpiryDate.HasValue && lot.ExpiryDate.Value <= DateOnly.FromDateTime(DateTime.UtcNow)) throw new InventoryConflictException("Expired lots cannot be reserved.");
         if (lot.AvailableQuantity < request.Quantity) throw new InventoryConflictException("Insufficient available inventory.");
+        if (lot.AvailableQuantity - await LotAllocations.ActiveTotalAsync(db, lot.Id, cancellationToken) < request.Quantity)
+            throw new InventoryConflictException("The quantity is allocated to listings; release the allocation first.");
 
         var previousAvailable = lot.AvailableQuantity;
         lot.ReservedQuantity += request.Quantity;

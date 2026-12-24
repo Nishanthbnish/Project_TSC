@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { errorMessage, MarketplaceShell, Notice, useLoad, useSignedIn } from "@/components/marketplace/shared";
+import { DemoBadge, errorMessage, MarketplaceShell, Notice, useLoad, useSignedIn } from "@/components/marketplace/shared";
 import {
   createShortlist, deleteSavedSearch, deleteShortlist, getSavedListings, getSavedSearches, getSavedSuppliers, getShortlists,
   removeFromShortlist, removeSavedListing, removeSavedSupplier, type SavedListing,
@@ -46,6 +46,7 @@ function SavedContent() {
   const listingRow = (item: SavedListing, remove: () => Promise<unknown>) => (
     <li key={item.listingId}>
       {item.listing ? <Link href={`/marketplace/listings/${item.listingId}`}>{item.listing.title} · {item.listing.supplierName}</Link> : <span className="market-muted">Listing no longer available</span>}
+      {item.listing?.isDemonstration && <DemoBadge />}
       <button type="button" className="btn btn-secondary" onClick={() => void run(remove)}>Remove</button>
     </li>
   );
@@ -66,6 +67,7 @@ function SavedContent() {
           {data.suppliers.map(item => (
             <li key={item.supplierId}>
               {item.supplier ? <Link href={`/marketplace/suppliers/${item.supplierId}`}>{item.supplier.name}</Link> : <span className="market-muted">Supplier no longer available</span>}
+              {item.supplier?.isDemonstration && <DemoBadge />}
               <button type="button" className="btn btn-secondary" onClick={() => void run(() => removeSavedSupplier(item.supplierId))}>Remove</button>
             </li>
           ))}
@@ -95,7 +97,7 @@ function SavedContent() {
         {data.searches.length === 0 && <p>No saved searches.</p>}
         <ul className="market-list">
           {data.searches.map(search => {
-            const query = new URLSearchParams(Object.entries(search.criteria).flatMap(([key, value]) => value === null || value === "" ? [] : [[key, String(value)]]));
+            const query = new URLSearchParams(Object.entries(search.criteria).flatMap(([key, value]) => [value].flat().flatMap(item => item === null || item === "" ? [] : [[key, String(item)]])));
             return (
               <li key={search.id}>
                 <Link href={`/marketplace?${query}`}>{search.name}</Link>

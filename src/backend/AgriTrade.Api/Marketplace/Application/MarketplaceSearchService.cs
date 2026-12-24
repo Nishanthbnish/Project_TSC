@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AgriTrade.Api.Infrastructure.Persistence;
+using AgriTrade.Api.Listings.Application;
 using AgriTrade.Api.Listings.Domain;
 using AgriTrade.Api.Marketplace.Contracts;
 using AgriTrade.Api.Organizations;
@@ -17,18 +18,26 @@ public sealed class MarketplaceSearchService(AgriTradeDbContext db, TradingEligi
     private const int FacetLimit = 20;
     private const string Escape = "\\";
 
-    public IQueryable<SupplierListing> VisibleListings(bool authenticated)
+    /// <param name="eligibleIds">Pre-loaded eligible organizations. Large searches pass these so PostgreSQL can
+    /// estimate the supplier set; with the inline subquery it assumes one supplier and picks a nested loop.</param>
+    public IQueryable<SupplierListing> VisibleListings(bool authenticated, IReadOnlyCollection<Guid>? eligibleIds = null)
     {
         var now = DateTimeOffset.UtcNow;
-        var eligible = eligibility.EligibleOrganizationIds("PublishSupplierListing");
+        var eligible = eligibleIds?.AsQueryable() ?? eligibility.EligibleOrganizationIds("PublishSupplierListing");
+        var sellable = db.ListingLotAllocations.Sellable();
         return db.SupplierListings.AsNoTracking().Where(listing => listing.Status == "Active"
             && listing.PublishedAtUtc != null
             && (listing.ExpiresAtUtc == null || listing.ExpiresAtUtc > now)
             && (listing.ListingVisibility == "Public" || (authenticated && listing.ListingVisibility == "Authenticated"))
             && listing.ProductVariant.Status == "Active"
             && listing.ProductVariant.Product.LifecycleStatus == "Active"
-            && eligible.Contains(listing.OrganizationId));
+            && eligible.Contains(listing.OrganizationId)
+            && (listing.ListingMode != "InStock"
+                || sellable.Where(allocation => allocation.ListingId == listing.Id).Sum(allocation => allocation.AllocatedQuantity) >= listing.MinimumOrderQuantity));
     }
+
+    private async Task<IQueryable<SupplierListing>> SearchableListingsAsync(bool authenticated, CancellationToken cancellationToken)
+        => VisibleListings(authenticated, await eligibility.EligibleOrganizationIds("PublishSupplierListing").ToArrayAsync(cancellationToken));
 
     private IQueryable<ListingPriceTier> VisiblePrices(bool authenticated)
     {
@@ -48,10 +57,25 @@ public sealed class MarketplaceSearchService(AgriTradeDbContext db, TradingEligi
             throw MarketplaceException.Invalid("Price filtering and sorting require both currency and unitId.");
         if ((sort == "moq" || criteria.MaxMoq is not null) && criteria.UnitId is null)
             throw MarketplaceException.Invalid("Minimum order quantity filtering and sorting require unitId.");
+        if (criteria.Quantity is not null && criteria.UnitId is null)
+            throw MarketplaceException.Invalid("Order quantity filtering requires unitId.");
+        if (criteria.PublishedFrom > criteria.PublishedTo || criteria.UpdatedFrom > criteria.UpdatedTo)
+            throw MarketplaceException.Invalid("A date range cannot end before it starts.");
         if (criteria.MinPrice > criteria.MaxPrice)
             throw MarketplaceException.Invalid("minPrice cannot exceed maxPrice.");
 
-        var query = Filter(criteria, term, currency, usesPrice, sort, authenticated);
+        var searchable = await SearchableListingsAsync(authenticated, cancellationToken);
+        if (term is not null) searchable = await MatchTermAsync(searchable, term, cancellationToken);
+        var query = Filter(searchable, criteria, currency, usesPrice, sort, authenticated);
+        foreach (var spec in criteria.Spec ?? [])
+        {
+            var parts = spec.Split(':', 2);
+            if (parts.Length != 2 || parts[0].Trim().Length == 0 || parts[1].Trim().Length == 0 || spec.Length > 200)
+                throw MarketplaceException.Invalid("Specification filters use CODE:value or CODE:min..max.");
+            query = await AttributeFilter.ApplyAsync(db, query, parts[0], parts[1], unknownIsEmpty: false, cancellationToken);
+        }
+        if (Normalize(criteria.ProcessingMethod) is { } method)
+            query = await AttributeFilter.ApplyAsync(db, query, "PROCESSING_METHOD", method, unknownIsEmpty: true, cancellationToken);
 
         var prices = VisiblePrices(authenticated);
         var exact = term?.ToUpperInvariant();
@@ -118,28 +142,35 @@ public sealed class MarketplaceSearchService(AgriTradeDbContext db, TradingEligi
         return new ListingSearchResponse(cards, next, sort, facets);
     }
 
-    private IQueryable<SupplierListing> Filter(ListingSearchCriteria criteria, string? term, string? currency, bool usesPrice, string sort, bool authenticated)
+    /// <summary>Product, alias and supplier matches are resolved to ids first, so the text predicate is applied
+    /// while scanning listings and before the costlier stock checks.</summary>
+    private async Task<IQueryable<SupplierListing>> MatchTermAsync(IQueryable<SupplierListing> query, string term, CancellationToken cancellationToken)
     {
-        var query = VisibleListings(authenticated);
-        if (term is not null)
-        {
-            var reference = term.ToUpperInvariant();
-            if (reference.StartsWith("LST-", StringComparison.Ordinal))
-            {
-                query = query.Where(listing => listing.Reference == reference);
-            }
-            else
-            {
-                var pattern = "%" + EscapeLike(term) + "%";
-                query = query.Where(listing => EF.Functions.ILike(listing.Title, pattern, Escape)
-                    || (listing.Grade != null && EF.Functions.ILike(listing.Grade, pattern, Escape))
-                    || EF.Functions.ILike(listing.ProductVariant.Product.CanonicalName, pattern, Escape)
-                    || (listing.ProductVariant.Product.ScientificName != null && EF.Functions.ILike(listing.ProductVariant.Product.ScientificName, pattern, Escape))
-                    || db.ProductAliases.Any(alias => alias.ProductId == listing.ProductVariant.ProductId && alias.IsActive && EF.Functions.ILike(alias.Alias, pattern, Escape))
-                    || EF.Functions.ILike(listing.Organization.TradingName, pattern, Escape));
-            }
-        }
+        var reference = term.ToUpperInvariant();
+        if (reference.StartsWith("LST-", StringComparison.Ordinal))
+            return query.Where(listing => listing.Reference == reference);
 
+        var pattern = "%" + EscapeLike(term) + "%";
+        var products = reference.StartsWith("PRD-", StringComparison.Ordinal)
+            ? db.MasterProducts.Where(product => product.Reference == reference)
+            : db.MasterProducts.Where(product => EF.Functions.ILike(product.CanonicalName, pattern, Escape)
+                || (product.ScientificName != null && EF.Functions.ILike(product.ScientificName, pattern, Escape))
+                || db.ProductAliases.Any(alias => alias.ProductId == product.Id && alias.IsActive && EF.Functions.ILike(alias.Alias, pattern, Escape)));
+        var variantIds = await db.ProductVariants.Where(variant => products.Any(product => product.Id == variant.ProductId))
+            .Select(variant => variant.Id).ToArrayAsync(cancellationToken);
+        if (reference.StartsWith("PRD-", StringComparison.Ordinal))
+            return query.Where(listing => variantIds.Contains(listing.ProductVariantId));
+
+        var supplierIds = await db.Organizations.Where(organization => EF.Functions.ILike(organization.TradingName, pattern, Escape))
+            .Select(organization => organization.Id).ToArrayAsync(cancellationToken);
+        return query.Where(listing => EF.Functions.ILike(listing.Title, pattern, Escape)
+            || (listing.Grade != null && EF.Functions.ILike(listing.Grade, pattern, Escape))
+            || variantIds.Contains(listing.ProductVariantId)
+            || supplierIds.Contains(listing.OrganizationId));
+    }
+
+    private IQueryable<SupplierListing> Filter(IQueryable<SupplierListing> query, ListingSearchCriteria criteria, string? currency, bool usesPrice, string sort, bool authenticated)
+    {
         if (criteria.CategoryId is { } category)
             query = query.Where(listing => listing.ProductVariant.Product.CategoryId == category || listing.ProductVariant.Product.Category.ParentCategoryId == category);
         if (criteria.ProductId is { } product) query = query.Where(listing => listing.ProductVariant.ProductId == product);
@@ -184,26 +215,98 @@ public sealed class MarketplaceSearchService(AgriTradeDbContext db, TradingEligi
             query = query.Where(listing => priced.Any(tier => tier.ListingId == listing.Id));
         }
 
+        else if (currency is not null)
+        {
+            var priced = VisiblePrices(authenticated).Where(tier => tier.CurrencyCode == currency);
+            query = query.Where(listing => priced.Any(tier => tier.ListingId == listing.Id)
+                || db.ListingMarkets.Any(market => market.ListingId == listing.Id && market.IsActive && market.SupportedCurrencyCode == currency));
+        }
+
+        if (Normalize(criteria.Market)?.ToUpperInvariant() is { } marketCode)
+            query = query.Where(listing => db.ListingMarkets.Any(market => market.ListingId == listing.Id && market.IsActive && market.MarketCode == marketCode));
+
+        if (criteria.Quantity is { } quantity)
+        {
+            var unit = criteria.UnitId!.Value;
+            var sellable = db.ListingLotAllocations.Sellable();
+            query = query.Where(listing => (listing.UnitOfMeasureId == unit && listing.MinimumOrderQuantity <= quantity
+                    && (listing.MaximumOrderQuantity == null || listing.MaximumOrderQuantity >= quantity)
+                    && (listing.ListingMode != "InStock" || sellable.Where(allocation => allocation.ListingId == listing.Id).Sum(allocation => allocation.AllocatedQuantity) >= quantity))
+                || db.UnitConversions.Any(conversion => conversion.IsActive && conversion.FromUnitId == listing.UnitOfMeasureId && conversion.ToUnitId == unit
+                    && listing.MinimumOrderQuantity * conversion.MultiplicationFactor <= quantity
+                    && (listing.MaximumOrderQuantity == null || listing.MaximumOrderQuantity * conversion.MultiplicationFactor >= quantity)
+                    && (listing.ListingMode != "InStock" || sellable.Where(allocation => allocation.ListingId == listing.Id).Sum(allocation => allocation.AllocatedQuantity) * conversion.MultiplicationFactor >= quantity)));
+        }
+
+        if (criteria.PublishedFrom is { } publishedFrom)
+        {
+            var from = StartOfDay(publishedFrom);
+            query = query.Where(listing => listing.PublishedAtUtc >= from);
+        }
+        if (criteria.PublishedTo is { } publishedTo && publishedTo < DateOnly.MaxValue)
+        {
+            var before = StartOfDay(publishedTo.AddDays(1));
+            query = query.Where(listing => listing.PublishedAtUtc < before);
+        }
+        if (criteria.UpdatedFrom is { } updatedFrom)
+        {
+            var from = StartOfDay(updatedFrom);
+            query = query.Where(listing => listing.UpdatedAtUtc >= from);
+        }
+        if (criteria.UpdatedTo is { } updatedTo && updatedTo < DateOnly.MaxValue)
+        {
+            var before = StartOfDay(updatedTo.AddDays(1));
+            query = query.Where(listing => listing.UpdatedAtUtc < before);
+        }
+
         return query;
+    }
+
+    private static DateTimeOffset StartOfDay(DateOnly date) => new(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+
+    public async Task<FilterOptions> FilterOptionsAsync(bool authenticated, CancellationToken cancellationToken)
+    {
+        var definitions = await db.AttributeDefinitions.AsNoTracking().Where(item => item.IsActive && item.IsFilterable)
+            .OrderBy(item => item.DisplayOrder).ThenBy(item => item.DisplayName).Take(50)
+            .Select(item => new { item.Id, item.Code, item.DisplayName, item.DataType }).ToListAsync(cancellationToken);
+        var ids = definitions.Select(item => item.Id).ToList();
+        var options = (await db.AttributeOptions.AsNoTracking().Where(item => ids.Contains(item.AttributeDefinitionId) && item.IsActive)
+                .OrderBy(item => item.DisplayOrder).ThenBy(item => item.DisplayName).ToListAsync(cancellationToken))
+            .ToLookup(item => item.AttributeDefinitionId, item => item.DisplayName);
+        var visible = await SearchableListingsAsync(authenticated, cancellationToken);
+        var markets = await db.ListingMarkets.AsNoTracking().Where(market => market.IsActive && visible.Any(listing => listing.Id == market.ListingId))
+            .Select(market => market.MarketCode).Distinct().OrderBy(code => code).Take(50).ToListAsync(cancellationToken);
+        return new FilterOptions(
+            definitions.DistinctBy(item => item.Code).Select(item => new AttributeFilterOption(item.Code, item.DisplayName, item.DataType, options[item.Id].ToList())).ToList(),
+            markets);
+    }
+
+    /// <summary>Organizations among the ids that are eligible only through demonstration verification records.</summary>
+    private async Task<HashSet<Guid>> DemonstrationOnlyAsync(IReadOnlyList<Guid> organizationIds, CancellationToken cancellationToken)
+    {
+        if (!eligibility.AllowDemonstration) return [];
+        var genuine = await eligibility.EligibleOrganizationIds("PublishSupplierListing", allowDemonstration: false)
+            .Where(id => organizationIds.Contains(id)).ToListAsync(cancellationToken);
+        return organizationIds.Except(genuine).ToHashSet();
     }
 
     private static async Task<SearchFacets> FacetsAsync(IQueryable<SupplierListing> query, CancellationToken cancellationToken)
     {
-        var categories = await query
-            .GroupBy(listing => new { listing.ProductVariant.Product.CategoryId, listing.ProductVariant.Product.Category.Name })
-            .Select(group => new { group.Key.CategoryId, group.Key.Name, Count = group.Count() })
-            .OrderByDescending(item => item.Count).ThenBy(item => item.Name).Take(FacetLimit).ToListAsync(cancellationToken);
-        var origins = await query.GroupBy(listing => listing.OriginCountry)
-            .Select(group => new { Value = group.Key, Count = group.Count() })
-            .OrderByDescending(item => item.Count).ThenBy(item => item.Value).Take(FacetLimit).ToListAsync(cancellationToken);
-        var modes = await query.GroupBy(listing => listing.ListingMode)
-            .Select(group => new { Value = group.Key, Count = group.Count() })
-            .OrderByDescending(item => item.Count).ThenBy(item => item.Value).Take(FacetLimit).ToListAsync(cancellationToken);
+        // One grouped read feeds all three facets, so visibility rules are evaluated once.
+        var groups = await query
+            .GroupBy(listing => new { listing.ProductVariant.Product.CategoryId, listing.ProductVariant.Product.Category.Name, listing.OriginCountry, listing.ListingMode })
+            .Select(group => new { group.Key.CategoryId, group.Key.Name, group.Key.OriginCountry, group.Key.ListingMode, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+
+        static List<FacetValue> Top(IEnumerable<(string Value, string Label, int Count)> rows) => rows
+            .GroupBy(row => (row.Value, row.Label))
+            .Select(group => new FacetValue(group.Key.Value, group.Key.Label, group.Sum(row => row.Count)))
+            .OrderByDescending(item => item.Count).ThenBy(item => item.Label).Take(FacetLimit).ToList();
 
         return new SearchFacets(
-            categories.Select(item => new FacetValue(item.CategoryId.ToString(), item.Name, item.Count)).ToList(),
-            origins.Select(item => new FacetValue(item.Value, item.Value, item.Count)).ToList(),
-            modes.Select(item => new FacetValue(item.Value, item.Value, item.Count)).ToList());
+            Top(groups.Select(item => (item.CategoryId.ToString(), item.Name, item.Count))),
+            Top(groups.Select(item => (item.OriginCountry, item.OriginCountry, item.Count))),
+            Top(groups.Select(item => (item.ListingMode, item.ListingMode, item.Count))));
     }
 
     /// <summary>Returns cards for the currently visible subset of the ids, in the requested order.</summary>
@@ -226,6 +329,7 @@ public sealed class MarketplaceSearchService(AgriTradeDbContext db, TradingEligi
             .ToListAsync(cancellationToken);
         var prices = tiers.ToLookup(tier => tier.ListingId, tier => new PriceTierView(tier.UnitPrice, tier.CurrencyCode, tier.MinimumQuantity, tier.MaximumQuantity, tier.PricingModel, tier.TaxIncluded));
         var byId = listings.ToDictionary(item => item.Id);
+        var demonstration = await DemonstrationOnlyAsync(listings.Select(item => item.SupplierId).Distinct().ToList(), cancellationToken);
 
         return ids.Where(byId.ContainsKey).Select(id =>
         {
@@ -233,7 +337,7 @@ public sealed class MarketplaceSearchService(AgriTradeDbContext db, TradingEligi
             return new ListingCard(item.Id, item.Reference, item.Title, item.Description, item.ProductId, item.ProductName, item.VariantName,
                 item.CategoryName, item.SupplierId, item.SupplierName, item.OriginCountry, item.OriginRegion, item.Grade, item.ListingMode,
                 item.MinimumOrderQuantity, item.MaximumOrderQuantity, item.UnitId, item.UnitCode, item.SupplyCapacity, item.CapacityPeriod,
-                item.DispatchLeadTimeDays, item.PublishedAtUtc, prices[id].ToList());
+                item.DispatchLeadTimeDays, item.PublishedAtUtc, prices[id].ToList(), demonstration.Contains(item.SupplierId));
         }).ToList();
     }
 
@@ -293,11 +397,12 @@ public sealed class MarketplaceSearchService(AgriTradeDbContext db, TradingEligi
                 .OrderBy(role => role.Role).ToListAsync(cancellationToken))
             .ToLookup(role => role.OrganizationId, role => role.Role);
         var byId = suppliers.ToDictionary(item => item.Id);
+        var demonstration = await DemonstrationOnlyAsync(suppliers.Select(item => item.Id).ToList(), cancellationToken);
 
         return ids.Where(byId.ContainsKey).Select(id =>
         {
             var item = byId[id];
-            return new SupplierCard(item.Id, item.Reference, item.TradingName, item.Country, item.StateOrProvince, item.Description, item.Website, roles[id].ToList(), item.Count);
+            return new SupplierCard(item.Id, item.Reference, item.TradingName, item.Country, item.StateOrProvince, item.Description, item.Website, roles[id].ToList(), item.Count, demonstration.Contains(id));
         }).ToList();
     }
 
@@ -309,12 +414,20 @@ public sealed class MarketplaceSearchService(AgriTradeDbContext db, TradingEligi
         var reference = term.ToUpperInvariant();
         var pattern = "%" + EscapeLike(term) + "%";
         var hits = new List<SearchHit>();
-        var listings = VisibleListings(userId is not null);
+        var listings = await SearchableListingsAsync(userId is not null, cancellationToken);
 
         if (reference.StartsWith("LST-", StringComparison.Ordinal))
         {
             hits.AddRange((await listings.Where(item => item.Reference == reference).Select(item => new { item.Id, item.Title, item.Reference }).ToListAsync(cancellationToken))
                 .Select(item => new SearchHit("Listing", item.Id, item.Title, item.Reference)));
+            return new GlobalSearchResponse(hits);
+        }
+
+        if (reference.StartsWith("PRD-", StringComparison.Ordinal))
+        {
+            hits.AddRange((await db.MasterProducts.AsNoTracking().Where(item => item.Reference == reference && item.LifecycleStatus == "Active")
+                    .Select(item => new { item.Id, item.CanonicalName, item.Reference }).ToListAsync(cancellationToken))
+                .Select(item => new SearchHit("Product", item.Id, item.CanonicalName, item.Reference)));
             return new GlobalSearchResponse(hits);
         }
 

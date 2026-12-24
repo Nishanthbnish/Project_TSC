@@ -1,6 +1,6 @@
 # Marketplace database
 
-Migration `Milestone7Marketplace` is additive only: the `pg_trgm` extension, schema `marketplace` with five tables, and new indexes. It has been applied to throwaway test databases, **not** to the development `agritrade` database.
+Migration `Milestone7Marketplace` is additive: the `pg_trgm` extension, schema `marketplace` with five tables, and new indexes. `Milestone71InventoryRelease` adds `inventory.quality_reviews`, a lot quality status check, a positive allocation quantity check and deferred triggers (`listings.check_lot_allocation`) that block invalid or excess allocations; it converts the former `Approved` lot status to `PendingReview`. Both are applied to the development `agritrade` database (2026-12-24). Rolling 7.1 back drops the review history.
 
 Apply it with:
 
@@ -41,4 +41,4 @@ All foreign keys cascade on delete. `saved_searches.CriteriaJson` is `jsonb`.
 | shortlist items `(ShortlistId, ListingId)` | unique | same |
 | saved searches `(UserId, Name)` | unique | same |
 
-Index use has not been verified with execution plans.
+Execution plans for marketplace queries are in `performance/plans-*.txt`. Milestone 7.1 added no search indexes.

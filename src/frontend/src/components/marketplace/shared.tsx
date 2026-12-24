@@ -75,11 +75,14 @@ export function priceLines(listing: ListingCard) {
     .map(price => `${price.currencyCode} ${number.format(price.unitPrice!)} / ${listing.unitCode} from ${quantity(price.minimumQuantity, listing.unitCode)}${price.taxIncluded ? " (tax included)" : ""}`);
 }
 
+export const DemoBadge = () => <span className="market-demo">Demonstration data – fictional</span>;
+
 export function ListingSummary({ listing, children }: { listing: ListingCard; children?: React.ReactNode }) {
   const prices = priceLines(listing);
   return (
     <article className="panel market-card">
       <div className="market-muted">{listing.reference} · {listing.categoryName}</div>
+      {listing.isDemonstration && <DemoBadge />}
       <h2><Link href={`/marketplace/listings/${listing.id}`}>{listing.title}</Link></h2>
       <div>{listing.productName} – {listing.variantName}{listing.grade ? ` · Grade ${listing.grade}` : ""}</div>
       <div><Link href={`/marketplace/suppliers/${listing.supplierId}`}>{listing.supplierName}</Link></div>

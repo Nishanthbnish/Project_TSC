@@ -1,7 +1,41 @@
 # Project Status
 
 ## Current phase
-Milestone 7 — Intelligent B2B Marketplace and Enterprise Search; implemented with the limitations below, awaiting owner and independent architectural review
+Milestone 7.1 — Marketplace stabilization and commercial readiness; implemented, awaiting owner review. RFQ work has not started.
+
+## Milestone 7.1 (2026-12-24)
+### Completed
+- Internal inventory release (`PendingReview`, `Released`, `Quarantined`, `Rejected`, `Expired`) with role checks, MFA, reviewer, reason, evidence reference and history. `Released` means available for internal commercial allocation; it is not certification or regulatory approval.
+- Listing-to-lot allocation with organization, variant, unit, status, expiry and over-allocation checks, enforced by row locks and database triggers.
+- In-stock listings publish and stay visible only while released, unexpired allocated stock covers the minimum order quantity.
+- Demonstration eligibility is rejected at startup outside Development; demonstration records are labelled in the UI.
+- Filters: grade, typed specifications, processing method, origin, target market, order quantity, listing mode, currency, publication and update dates.
+- `seed-demo` / `remove-demo` for fictional local data (`documents/development/DEMO_DATA.md`).
+- Search query tuning from the benchmark (`documents/marketplace/performance/`).
+- Fixed: the security stamp refresh dropped MFA claims, so MFA-protected actions returned 403 (approved by the owner). Fixed: the public header overflowed at phone width.
+
+### Database
+- Development database `agritrade`: 8 migrations applied, including `Milestone7Marketplace` and `Milestone71InventoryRelease`. Backed up first, rehearsed on a restored copy (up, down, up). Users and organizations preserved. Demo data was not seeded there.
+
+### Test results
+- Backend: 51 passed, 0 failed, 2 skipped (an obsolete placeholder reservation test, which passed when temporarily enabled; and the opt-in benchmark, run separately and passed).
+- Frontend lint and production build passed. Playwright: 17 passed against a throwaway seeded database.
+- Performance (P95, local sequential requests): all scenarios met their targets at 10,000 listings; at 100,000 all but browse with facets (811 ms against 750 ms).
+
+### Known issues
+- No UI for quality release, allocation, specifications or target markets (API only).
+- A supplier's own authorized member releases its stock; there is no independent reviewer or separation of duties.
+- Allocation needs the same unit on lot and listing.
+- Older listing and inventory endpoints do not return RFC 9457 errors.
+- Search load under concurrency was not measured.
+- Dark theme brand text has low contrast; on phones the filter panel is long before results.
+- `New folder/` (old frontend scaffold with `node_modules`) is untracked; deletion awaits owner approval.
+- Orphan file `Migrations/20261223142311_Milestone4BusinessVerificationDocuments.cs` is never executed; left in place.
+- Milestone 7.1 changes are not committed.
+
+## Milestone 7 (history)
+
+Previously: Milestone 7 — Intelligent B2B Marketplace and Enterprise Search; implemented with the limitations below, awaiting owner and independent architectural review
 
 The owner approved starting Milestone 7 in chat on 2026-12-24. No independent review of Milestone 6 was performed; only an AI prerequisite review, whose blockers were fixed in this milestone.
 
@@ -20,14 +54,8 @@ The owner approved starting Milestone 7 in chat on 2026-12-24. No independent re
 - Backend: 38 passed, 0 failed, 1 skipped. Frontend lint and build passed.
 - Playwright: 6 passed against a seeded throwaway database; final run without seed data 5 passed, 1 skipped.
 
-### Known issues and dependencies
-- `Milestone7Marketplace` is not applied to the development database. It needs permission to create `pg_trgm`.
-- In-stock listings cannot be published (no lot quality approval or allocation API).
-- Without `Marketplace:AllowDemonstrationEligibility=true` in Development, existing data shows an empty marketplace.
-- Performance has not been measured. Attribute and market filters are deferred.
-- Inventory and listing read authorization has not been re-reviewed.
-- Staged `New folder/frontend/` files look like an accidental copy; left untouched.
-- Milestone 5 to 7 changes are not committed.
+### Superseded
+The Milestone 7 known issues were addressed or restated under Milestone 7.1 above. Milestones 5 to 7 were committed as `f74ddc3`.
 
 ### Documentation
 `documents/marketplace/`
@@ -90,4 +118,4 @@ The owner approved starting Milestone 7 in chat on 2026-12-24. No independent re
 - Production Data Protection and malware/object-storage providers.
 
 ## Next recommended action
-Owner and independent architectural review of Milestones 6 and 7. Do not start RFQs or later trading milestones until approval is recorded.
+Owner review of Milestone 7.1, then decide on committing it and on deleting `New folder/`. Obtain an independent architectural review of Milestones 6 to 7.1. Do not start RFQs or later trading milestones until approval is recorded.

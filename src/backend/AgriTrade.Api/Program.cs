@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
+using AgriTrade.Api.Development;
 using AgriTrade.Api.Documents;
 using AgriTrade.Api.Storage;
 using AgriTrade.Api.Verification.Application;
@@ -14,8 +15,10 @@ using AgriTrade.Api.Catalog.Application;
 using AgriTrade.Api.Inventory.Application;
 using AgriTrade.Api.Listings.Application;
 using AgriTrade.Api.Marketplace.Application;
+using AgriTrade.Api.Shared.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
+DemonstrationEligibilityGuard.Validate(builder.Configuration, builder.Environment);
 
 // Add services to the container.
 // Views support registers the filter behind [ValidateAntiForgeryToken]; AddControllers alone does not.
@@ -56,6 +59,7 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
 builder.Services.Configure<SecurityStampValidatorOptions>(options =>
 {
     options.ValidationInterval = TimeSpan.Zero;
+    options.OnRefreshingPrincipal = SessionAssurance.PreserveMfaClaims;
 });
 
 builder.Services.ConfigureApplicationCookie(options =>
@@ -143,10 +147,19 @@ builder.Services.AddScoped<TradingEligibilityService>();
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<ListingService>();
 builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<LotQualityService>();
+builder.Services.AddScoped<ListingSupplyService>();
 builder.Services.AddScoped<MarketplaceSearchService>();
 builder.Services.AddScoped<SavedItemsService>();
 
 var app = builder.Build();
+
+if (args is ["seed-demo" or "remove-demo"])
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    Console.WriteLine(args[0] == "seed-demo" ? await DemoData.SeedAsync(scope.ServiceProvider) : await DemoData.RemoveAsync(scope.ServiceProvider));
+    return;
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

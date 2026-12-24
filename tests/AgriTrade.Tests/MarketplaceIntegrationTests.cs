@@ -101,9 +101,9 @@ public sealed class MarketplaceFixture : IAsyncLifetime
         db.ProductVariants.Add(variant);
         VariantId = variant.Id;
 
-        SupplierOrg = AddOrganization(db, "Eligible Spices", demonstration: false);
-        DemoOrg = AddOrganization(db, "Demo Only Traders", demonstration: true);
-        SuspendedOrg = AddOrganization(db, "Suspended Exports", demonstration: false);
+        SupplierOrg = AddOrganization(db, "Eligible Spices", demonstration: false, OwnerId);
+        DemoOrg = AddOrganization(db, "Demo Only Traders", demonstration: true, OwnerId);
+        SuspendedOrg = AddOrganization(db, "Suspended Exports", demonstration: false, OwnerId);
         db.VerificationApplications.Add(new VerificationApplication { Reference = "VER-T-SUSP", OrganizationId = SuspendedOrg, SubmittedByUserId = OwnerId, Status = "Suspended", DecisionAtUtc = DateTimeOffset.UtcNow.AddMinutes(1) });
         db.OrganizationMembers.Add(new OrganizationMember { OrganizationId = SupplierOrg, UserId = PlainMemberId });
 
@@ -120,7 +120,7 @@ public sealed class MarketplaceFixture : IAsyncLifetime
         await db.SaveChangesAsync();
     }
 
-    private Guid AddOrganization(AgriTradeDbContext db, string name, bool demonstration)
+    internal static Guid AddOrganization(AgriTradeDbContext db, string name, bool demonstration, Guid OwnerId)
     {
         var organization = new Organization
         {
@@ -174,6 +174,7 @@ public sealed class MarketplaceFixture : IAsyncLifetime
     }
 }
 
+[Collection("postgres")]
 public sealed class MarketplaceIntegrationTests(MarketplaceFixture fixture) : IClassFixture<MarketplaceFixture>
 {
     private static readonly string[] PublicKeys = ["PublicA", "PublicB", "PublicC", "Quoted", "MemberPrice"];
@@ -425,7 +426,7 @@ public sealed class MarketplaceIntegrationTests(MarketplaceFixture fixture) : IC
         var lot = new InventoryLot
         {
             Reference = $"LOT-{Guid.NewGuid():N}"[..20], OrganizationId = fixture.SupplierOrg, ProductVariantId = fixture.VariantId, Warehouse = warehouse,
-            StockUnitId = MarketplaceFixture.Kg, PhysicalQuantity = quantity, AvailableQuantity = quantity, QualityStatus = "Approved",
+            StockUnitId = MarketplaceFixture.Kg, PhysicalQuantity = quantity, AvailableQuantity = quantity, QualityStatus = LotQualityStatus.Released,
             ReceiptDate = new DateOnly(2026, 1, 1), CreatedByUserId = fixture.OwnerId
         };
         db.InventoryLots.Add(lot);

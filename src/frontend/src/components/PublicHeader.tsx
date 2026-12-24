@@ -33,7 +33,7 @@ export function PublicHeader() {
 				</nav>
 				<div className="nav-actions">
 					<ThemeToggle />
-					<Link className="btn btn-secondary" href="/login">
+					<Link className="btn btn-secondary header-login" href="/login">
 						Login
 					</Link>
 					<Link className="btn btn-primary" href="/register">
@@ -56,6 +56,9 @@ export function PublicHeader() {
 					style={{ display: "grid", gap: 4, paddingBottom: 16 }}
 					aria-label="Mobile navigation"
 				>
+					<Link href="/login" onClick={() => setOpen(false)} style={{ padding: "10px 12px" }}>
+						Sign in
+					</Link>
 					{links.map(([label, href]) => (
 						<Link
 							key={href}
@@ -63,7 +66,7 @@ export function PublicHeader() {
 							onClick={() => setOpen(false)}
 							style={{
 								padding: "10px 12px",
-								color: "#334155",
+								color: "inherit",
 								textDecoration: "none",
 							}}
 						>

@@ -1,4 +1,21 @@
-# Milestone 7 testing and completion report (2026-12-24)
+# Milestone 7.1 testing report (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Backend tests (native PostgreSQL) | 51 passed, 0 failed, 2 skipped |
+| Skipped: `CompetingReservationsAreSerializedByPostgreSql` | Obsolete placeholder; passed when temporarily enabled |
+| Skipped: `SearchBaseline` | Opt-in; run separately at 10,000 and 100,000, passed |
+| Frontend lint and production build | Passed |
+| Playwright, seeded throwaway database | 17 passed |
+| Demo seed, remove, and Production startup guard | Verified from the command line |
+
+Browser coverage: desktop 1440, tablet 820 and phone 390 px in light and dark themes (horizontal overflow and screenshots), filters, comparison, shortlists, saved searches and suppliers, Load more, keyboard order for the first filter fields, accessible names of filter controls, loading, empty and error states.
+
+Not covered: screen readers, contrast audit, concurrent load, and browser tests for quality release and allocation (no UI).
+
+The seeded flow uses `seed-demo` data with `E2E_EMAIL=demo.buyer@example.test` and your password in `E2E_PASSWORD`.
+
+# Milestone 7 testing and completion report (historical)
 
 ## Results
 

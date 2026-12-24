@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { MarketplaceShell, Notice, priceLines, quantity, useLoad } from "@/components/marketplace/shared";
+import { DemoBadge, MarketplaceShell, Notice, priceLines, quantity, useLoad } from "@/components/marketplace/shared";
 import { compareListings, type ListingCard } from "@/lib/marketplace";
 
 const loadComparison = (ids: string) => compareListings(ids.split(",").filter(Boolean));
@@ -37,7 +37,7 @@ function Comparison() {
       {result.data && result.data.items.length > 0 && (
         <div className="panel table-wrap">
           <table>
-            <thead><tr><th scope="col">Attribute</th>{result.data.items.map(item => <th scope="col" key={item.id}><Link href={`/marketplace/listings/${item.id}`}>{item.title}</Link></th>)}</tr></thead>
+            <thead><tr><th scope="col">Attribute</th>{result.data.items.map(item => <th scope="col" key={item.id}><Link href={`/marketplace/listings/${item.id}`}>{item.title}</Link>{item.isDemonstration && <><br /><DemoBadge /></>}</th>)}</tr></thead>
             <tbody>{rows.map(([label, value]) => <tr key={label}><th scope="row">{label}</th>{result.data!.items.map(item => <td key={item.id}>{value(item)}</td>)}</tr>)}</tbody>
           </table>
         </div>

@@ -21,6 +21,10 @@ public sealed class MarketplaceController(MarketplaceSearchService search) : Con
     public async Task<ActionResult<ListingSearchResponse>> Search([FromQuery] ListingSearchCriteria criteria, [FromQuery] ListingSearchRequest page, CancellationToken cancellationToken)
         => Ok(await search.SearchAsync(criteria, page, IsSignedIn, cancellationToken));
 
+    [HttpGet("filters")]
+    public async Task<ActionResult<FilterOptions>> Filters(CancellationToken cancellationToken)
+        => Ok(await search.FilterOptionsAsync(IsSignedIn, cancellationToken));
+
     [HttpGet("listings/{listingId:guid}")]
     public async Task<ActionResult<ListingCard>> Listing(Guid listingId, CancellationToken cancellationToken)
     {

@@ -113,8 +113,13 @@ public sealed class ListingService(AgriTradeDbContext db, TradingEligibilityServ
 
         if (listing.ListingMode == "InStock")
         {
-            var allocated = await db.ListingLotAllocations.AsNoTracking().Where(item => item.ListingId == listingId && item.IsActive).SumAsync(item => (decimal?)item.AllocatedQuantity, cancellationToken) ?? 0m;
-            if (allocated <= 0m) throw new ListingValidationException("In-stock listings require an active lot allocation.");
+            var sellable = await db.ListingLotAllocations.AsNoTracking().Sellable().Where(item => item.ListingId == listingId)
+                .SumAsync(item => (decimal?)item.AllocatedQuantity, cancellationToken) ?? 0m;
+            if (sellable < listing.MinimumOrderQuantity)
+                throw new ListingValidationException("In-stock listings require allocations of released, unexpired stock covering the minimum order quantity.");
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            if (!await db.ListingPriceTiers.AnyAsync(item => item.ListingId == listingId && item.IsActive && item.EffectiveFrom <= today && (item.EffectiveTo == null || item.EffectiveTo >= today), cancellationToken))
+                throw new ListingValidationException("In-stock listings require a price tier that is effective today.");
         }
 
         var previous = listing.Status;

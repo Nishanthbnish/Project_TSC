@@ -80,3 +80,12 @@ public sealed class ReservationResponse
     public decimal ReservedQuantity { get; init; }
     public string Status { get; init; } = string.Empty;
 }
+
+public sealed class QualityDecisionRequest
+{
+    [Required, MaxLength(32)] public string Status { get; set; } = string.Empty;
+    [Required, MaxLength(2000)] public string Reason { get; set; } = string.Empty;
+    [MaxLength(256)] public string? EvidenceReference { get; set; }
+}
+
+public sealed record QualityReviewResponse(Guid Id, Guid InventoryLotId, string PreviousStatus, string NewStatus, Guid ReviewerUserId, string Reason, string? EvidenceReference, DateTimeOffset ReviewedAtUtc);

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { errorMessage, MarketplaceShell, Notice, priceLines, quantity, useLoad, useSignedIn } from "@/components/marketplace/shared";
+import { DemoBadge, errorMessage, MarketplaceShell, Notice, priceLines, quantity, useLoad, useSignedIn } from "@/components/marketplace/shared";
 import { addToShortlist, getListing, getShortlists, saveListing } from "@/lib/marketplace";
 
 export default function ListingPage() {
@@ -36,6 +36,7 @@ function ListingDetail() {
       {item && (
         <div className="panel market-card">
           <div className="market-muted">{item.reference} · {item.categoryName}</div>
+          {item.isDemonstration && <DemoBadge />}
           {item.description && <p>{item.description}</p>}
           <dl>
             <div><dt>Product</dt><dd><Link href={`/catalog/${item.productId}`}>{item.productName}</Link> – {item.variantName}</dd></div>

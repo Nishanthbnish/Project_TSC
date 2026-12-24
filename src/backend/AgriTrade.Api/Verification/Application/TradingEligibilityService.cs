@@ -8,15 +8,16 @@ public sealed class TradingEligibilityService(AgriTradeDbContext db, IConfigurat
     public static readonly string[] SupplierRoles = ["Supplier", "Farmer", "AgriculturalAggregator", "Manufacturer", "FoodProcessor", "Wholesaler", "Distributor", "Exporter"];
 
     // Demonstration requirements never grant eligibility outside an explicitly opted-in Development environment.
-    private bool AllowDemonstration => environment.IsDevelopment() && configuration.GetValue<bool>("Marketplace:AllowDemonstrationEligibility");
+    public bool AllowDemonstration => environment.IsDevelopment() && configuration.GetValue<bool>("Marketplace:AllowDemonstrationEligibility");
 
     public Task<bool> IsEligibleAsync(Guid organizationId, string capability, CancellationToken cancellationToken)
         => EligibleOrganizationIds(capability).AnyAsync(id => id == organizationId, cancellationToken);
 
     /// <summary>Composable query of currently eligible organizations; the single source of eligibility truth.</summary>
-    public IQueryable<Guid> EligibleOrganizationIds(string capability)
+    public IQueryable<Guid> EligibleOrganizationIds(string capability) => EligibleOrganizationIds(capability, AllowDemonstration);
+
+    public IQueryable<Guid> EligibleOrganizationIds(string capability, bool allowDemonstration)
     {
-        var allowDemonstration = AllowDemonstration;
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var organizations = db.Organizations.Where(organization => organization.OrganizationStatus == "Active"
             && db.OrganizationMembers.Any(member => member.OrganizationId == organization.Id && member.Status == "Active")
@@ -49,5 +50,13 @@ public sealed class TradingEligibilityService(AgriTradeDbContext db, IConfigurat
         }
 
         return organizations.Select(organization => organization.Id);
+    }
+}
+public static class DemonstrationEligibilityGuard
+{
+    public static void Validate(IConfiguration configuration, IHostEnvironment environment)
+    {
+        if (!environment.IsDevelopment() && configuration.GetValue<bool>("Marketplace:AllowDemonstrationEligibility"))
+            throw new InvalidOperationException("Marketplace:AllowDemonstrationEligibility is permitted only in the Development environment.");
     }
 }

@@ -57,3 +57,31 @@ public sealed class ListingReviewRequest
     [Required, MaxLength(32)] public string Action { get; set; } = string.Empty;
     [MaxLength(2000)] public string? Reason { get; set; }
 }
+
+public sealed class SetAllocationRequest
+{
+    [Range(typeof(decimal), "0.000001", "1000000000")] public decimal Quantity { get; set; }
+    [MaxLength(2000)] public string? Reason { get; set; }
+}
+
+public sealed record AllocationResponse(Guid Id, Guid ListingId, Guid InventoryLotId, string LotReference, decimal AllocatedQuantity, Guid UnitOfMeasureId, bool IsActive);
+
+public sealed class SetMarketRequest
+{
+    public bool DomesticAvailable { get; set; } = true;
+    public bool InternationalAvailable { get; set; }
+    [Required, StringLength(3, MinimumLength = 3)] public string SupportedCurrencyCode { get; set; } = "INR";
+    public bool IsActive { get; set; } = true;
+}
+
+public sealed class SetSpecificationRequest
+{
+    [MaxLength(500)] public string? TextValue { get; set; }
+    public int? IntegerValue { get; set; }
+    public decimal? DecimalValue { get; set; }
+    public bool? BooleanValue { get; set; }
+    public DateOnly? DateValue { get; set; }
+    public Guid? OptionId { get; set; }
+    public decimal? MinimumNumericValue { get; set; }
+    public decimal? MaximumNumericValue { get; set; }
+}

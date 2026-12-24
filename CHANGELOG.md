@@ -124,3 +124,13 @@
 - Fixed missing organization role checks, damage adjustments reducing physical quantity, and demonstration verification granting eligibility.
 - Added business-role decision, product variant status and listing pause endpoints.
 - Backend tests: 38 passed, 1 skipped. Playwright: 6 passed with seeded data.
+
+## 2026-12-24 — Milestone 7.1 marketplace stabilization
+- Added internal inventory quality release, listing-to-lot allocation, and listing target market and specification endpoints.
+- Added migration `Milestone71InventoryRelease` (quality review history, status and quantity checks, allocation triggers); applied M7 and M7.1 to the development database.
+- Enabled in-stock listing publication backed by allocated, released stock.
+- Added grade, specification, processing method, target market, quantity and date filters, with frontend controls and demonstration labels.
+- Added production rejection of demonstration eligibility and the `seed-demo` / `remove-demo` commands.
+- Tuned marketplace queries and added an opt-in benchmark for 10,000 and 100,000 listings.
+- Fixed MFA claims being dropped by security stamp refresh, and public header overflow on phones.
+- Backend tests: 51 passed, 2 skipped. Playwright: 17 passed.

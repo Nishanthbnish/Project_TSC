@@ -60,6 +60,7 @@ public sealed class AgriTradeDbContext(DbContextOptions<AgriTradeDbContext> opti
     public DbSet<InventoryLot> InventoryLots => Set<InventoryLot>();
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<InventoryReservation> InventoryReservations => Set<InventoryReservation>();
+    public DbSet<InventoryQualityReview> InventoryQualityReviews => Set<InventoryQualityReview>();
 
     public DbSet<SavedListing> SavedListings => Set<SavedListing>();
     public DbSet<SavedSupplier> SavedSuppliers => Set<SavedSupplier>();
@@ -602,6 +603,20 @@ public sealed class AgriTradeDbContext(DbContextOptions<AgriTradeDbContext> opti
         });
 
         ConfigureMarketplace(modelBuilder);
+
+        modelBuilder.Entity<InventoryQualityReview>(entity =>
+        {
+            entity.ToTable("quality_reviews", "inventory");
+            entity.HasKey(review => review.Id);
+            entity.Property(review => review.ReviewType).HasMaxLength(32).IsRequired();
+            entity.Property(review => review.PreviousStatus).HasMaxLength(32).IsRequired();
+            entity.Property(review => review.NewStatus).HasMaxLength(32).IsRequired();
+            entity.Property(review => review.Reason).HasMaxLength(2000).IsRequired();
+            entity.Property(review => review.EvidenceReference).HasMaxLength(256);
+            entity.HasIndex(review => new { review.InventoryLotId, review.ReviewedAtUtc, review.Id });
+            entity.HasOne(review => review.InventoryLot).WithMany().HasForeignKey(review => review.InventoryLotId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(review => review.ReviewerUserId).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 
     private static void ConfigureMarketplace(ModelBuilder modelBuilder)
