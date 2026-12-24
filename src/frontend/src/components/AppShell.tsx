@@ -27,6 +27,7 @@ import {
 import { Brand } from "./Brand";
 import { ThemeToggle } from "./ThemeToggle";
 import { logoutUser } from "@/lib/api";
+import { GlobalSearch } from "./marketplace/GlobalSearch";
 
 const navItems = [
   ["Dashboard", "/dashboard", LayoutDashboard],
@@ -47,6 +48,7 @@ const navItems = [
   ["Settings", "/dashboard/settings", Settings],
   ["Verification", "/dashboard/verification", ShieldCheck],
   ["Verification review", "/dashboard/verification-admin", ShieldCheck],
+  ["Catalog administration", "/dashboard/catalog-admin", Boxes],
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -78,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className={`app-main ${collapsed ? "expanded" : ""}`}>
         <header className="app-topbar">
           <button className="icon-btn mobile-menu" type="button" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={19}/></button>
-          <div className="app-search"><Search size={17}/><input aria-label="Global search" placeholder="Search organizations, RFQs, orders…" /></div>
+          <GlobalSearch />
           <div className="app-top-actions"><button className="icon-btn" aria-label="Notifications"><Bell size={18}/></button><button className="icon-btn" aria-label="User account" onClick={handleLogout}><UserRound size={18}/></button><ThemeToggle /></div>
         </header>
         <div className="app-content">{children}</div>

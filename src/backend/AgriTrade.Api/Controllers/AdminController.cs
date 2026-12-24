@@ -26,7 +26,7 @@ public sealed class AdminController(
 {
     private static readonly HashSet<string> PlatformRoles = new(StringComparer.OrdinalIgnoreCase)
     {
-        "PlatformSuperAdministrator", "VerificationAdministrator", "ComplianceAdministrator", "SupportAdministrator", "ReadOnlyAuditor"
+        "PlatformSuperAdministrator", "CatalogAdministrator", "VerificationAdministrator", "ComplianceAdministrator", "SupportAdministrator", "ReadOnlyAuditor"
     };
 
     [HttpPost("development/provision")]
@@ -82,7 +82,7 @@ public sealed class AdminController(
         return Ok(new { status = "Platform role provisioned.", role = request.Role });
     }
 
-    [Authorize(Roles = "PlatformSuperAdministrator,VerificationAdministrator,ComplianceAdministrator,SupportAdministrator,ReadOnlyAuditor")]
+    [Authorize(Roles = "PlatformSuperAdministrator,CatalogAdministrator,VerificationAdministrator,ComplianceAdministrator,SupportAdministrator,ReadOnlyAuditor")]
     [HttpGet("session")]
     public async Task<IActionResult> Session()
     {

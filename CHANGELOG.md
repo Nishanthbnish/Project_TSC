@@ -98,3 +98,29 @@
 - Added exact-version quarantine checks and organization authorization to document downloads/evidence review.
 - Removed verification application and organization member N+1 projections.
 - Added production Data Protection key-directory fail-fast configuration.
+
+## 2026-12-23 — Milestone 5 enterprise product catalog
+- Added catalog categories, master products, aliases, variants, attributes, units, classifications, packaging, media and status history.
+- Added migration `20261223174625_Milestone5EnterpriseProductCatalog` and applied it locally.
+- Seeded 15 reference categories and 9 controlled units of measure.
+- Added catalog application services, MFA catalog authorization and public/administrator APIs.
+- Added public catalog search/detail routes and dashboard catalog administration UI.
+- Backend tests: 13 passed. Frontend build/lint passed. Playwright: 3 passed.
+
+## 2026-12-23 — Milestone 6 supplier listings and inventory
+- Added supplier listing, price tier, market and allocation entities.
+- Added warehouse, inventory lot, movement and reservation entities.
+- Applied migration `20261223182204_Milestone6SupplierListingsInventory`.
+- Added PostgreSQL stock reconciliation constraints and currency seed data.
+- Added row-lock concurrency protection for reserve, release and adjustment operations.
+- Added supplier workspace listing and inventory controls.
+- Backend tests: 17 passed, 1 skipped. Native PostgreSQL concurrency test passed.
+- Playwright smoke tests: 4 passed.
+
+## 2026-12-24 — Milestone 7 marketplace and enterprise search
+- Added marketplace listing search, facets, comparison, supplier directory, global search and saved listings, suppliers, shortlists and searches, with frontend pages.
+- Added additive migration `Milestone7Marketplace` (not applied to the development database).
+- Fixed antiforgery-protected endpoints, including login, returning 500.
+- Fixed missing organization role checks, damage adjustments reducing physical quantity, and demonstration verification granting eligibility.
+- Added business-role decision, product variant status and listing pause endpoints.
+- Backend tests: 38 passed, 1 skipped. Playwright: 6 passed with seeded data.

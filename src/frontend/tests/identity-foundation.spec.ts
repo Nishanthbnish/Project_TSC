@@ -16,3 +16,14 @@ test("protected dashboard redirects unauthenticated users", async ({ page }) => 
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test("approved catalog route is accessible", async ({ page }) => {
+  await page.goto("/catalog");
+  await expect(page.getByRole("heading", { name: "Approved master product catalog" })).toBeVisible();
+  await expect(page.getByText("Search products")).toBeVisible();
+});
+
+test("supplier workspace route is protected and rendered", async ({ page }) => {
+  await page.goto("/dashboard/supplier");
+  await expect(page).toHaveURL(/\/login$|\/dashboard\/supplier$/);
+});

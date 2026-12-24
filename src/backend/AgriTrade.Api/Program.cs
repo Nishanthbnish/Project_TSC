@@ -10,11 +10,16 @@ using Microsoft.AspNetCore.DataProtection;
 using AgriTrade.Api.Documents;
 using AgriTrade.Api.Storage;
 using AgriTrade.Api.Verification.Application;
+using AgriTrade.Api.Catalog.Application;
+using AgriTrade.Api.Inventory.Application;
+using AgriTrade.Api.Listings.Application;
+using AgriTrade.Api.Marketplace.Application;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddControllers();
+// Views support registers the filter behind [ValidateAntiForgeryToken]; AddControllers alone does not.
+builder.Services.AddControllersWithViews();
 builder.Services.AddOpenApi();
 builder.Services.AddCors(options =>
 {
@@ -103,6 +108,10 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    options.AddPolicy("marketplace-search", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
@@ -131,6 +140,11 @@ builder.Services.AddSingleton<IEmailDeliveryAdapter, DevelopmentEmailDeliveryAda
 builder.Services.AddSingleton<IDocumentStorage, LocalDocumentStorage>();
 builder.Services.AddScoped<IMalwareScanner, DevelopmentMalwareScanner>();
 builder.Services.AddScoped<TradingEligibilityService>();
+builder.Services.AddScoped<CatalogService>();
+builder.Services.AddScoped<ListingService>();
+builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<MarketplaceSearchService>();
+builder.Services.AddScoped<SavedItemsService>();
 
 var app = builder.Build();
 
@@ -142,8 +156,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseCors("LocalFrontend");
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.UseAntiforgery();
 

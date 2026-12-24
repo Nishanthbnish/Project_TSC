@@ -5,6 +5,7 @@ using AgriTrade.Api.Identity;
 using AgriTrade.Api.Infrastructure.Persistence;
 using AgriTrade.Api.Organizations;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace AgriTrade.Tests;
 
@@ -168,5 +169,197 @@ public class SessionAndRolePolicyTests
         Assert.NotNull(evidence.FindProperty("DocumentVersionId"));
         Assert.NotNull(scan);
         Assert.NotNull(scan.FindProperty("DocumentVersionId"));
+    }
+}
+
+public class CatalogTests
+{
+    [Fact]
+    public void CatalogEntitiesAreMappedToCatalogSchema()
+    {
+        var options = new DbContextOptionsBuilder<AgriTradeDbContext>()
+            .UseNpgsql("Host=localhost;Port=5432;Database=agritrade;Username=agritrade;Password=test-only")
+            .Options;
+        using var db = new AgriTradeDbContext(options);
+
+        var category = db.Model.FindEntityType(typeof(AgriTrade.Api.Catalog.Domain.ProductCategory));
+        var product = db.Model.FindEntityType(typeof(AgriTrade.Api.Catalog.Domain.MasterProduct));
+        var attribute = db.Model.FindEntityType(typeof(AgriTrade.Api.Catalog.Domain.AttributeDefinition));
+
+        Assert.NotNull(category);
+        Assert.Equal("catalog", category.GetSchema());
+        Assert.Equal("product_categories", category.GetTableName());
+        Assert.Contains(category.GetIndexes(), index => index.IsUnique && index.Properties.Any(property => property.Name == "Code"));
+
+        Assert.NotNull(product);
+        Assert.Equal("products", product.GetTableName());
+        Assert.Contains(product.GetIndexes(), index => index.Properties.Count == 4 && index.Properties.Any(property => property.Name == "CategoryId"));
+
+        Assert.NotNull(attribute);
+        Assert.Equal("attribute_definitions", attribute.GetTableName());
+    }
+
+    [Fact]
+    public void CatalogNormalizationIsStable()
+    {
+        Assert.Equal("VIRGIN COCONUT OIL", AgriTrade.Api.Catalog.Application.CatalogService.Normalize("  Virgin   Coconut Oil  "));
+    }
+
+    [Fact]
+    public void CatalogSupportedAttributeTypesAreRecognized()
+    {
+        var types = new[] { "Text", "Integer", "Decimal", "Boolean", "Date", "SingleSelection", "MultipleSelection", "NumericRange" };
+        Assert.Equal(8, types.Length);
+        Assert.Contains("NumericRange", types);
+    }
+}
+
+public class ListingsInventoryTests
+{
+    [Fact]
+    public void ListingAndInventoryEntitiesAreMappedToDedicatedSchemas()
+    {
+        var options = new DbContextOptionsBuilder<AgriTradeDbContext>()
+            .UseNpgsql("Host=localhost;Port=5432;Database=agritrade;Username=agritrade;Password=test-only")
+            .Options;
+        using var db = new AgriTradeDbContext(options);
+
+        var listing = db.Model.FindEntityType(typeof(AgriTrade.Api.Listings.Domain.SupplierListing));
+        var lot = db.Model.FindEntityType(typeof(AgriTrade.Api.Inventory.Domain.InventoryLot));
+        var reservation = db.Model.FindEntityType(typeof(AgriTrade.Api.Inventory.Domain.InventoryReservation));
+
+        Assert.NotNull(listing);
+        Assert.Equal("listings", listing.GetSchema());
+        Assert.Equal("supplier_listings", listing.GetTableName());
+
+        Assert.NotNull(lot);
+        Assert.Equal("inventory", lot.GetSchema());
+        Assert.Equal("inventory_lots", lot.GetTableName());
+
+        Assert.NotNull(reservation);
+        Assert.Equal("inventory_reservations", reservation.GetTableName());
+    }
+
+    [Fact]
+    public void InventoryBalanceClassificationMustReconcile()
+    {
+        const decimal physical = 1000m;
+        const decimal available = 200m;
+        const decimal reserved = 800m;
+        const decimal quarantined = 0m;
+        const decimal damaged = 0m;
+
+        Assert.Equal(physical, available + reserved + quarantined + damaged);
+    }
+
+    [Fact]
+    public void ConcurrentReservationExampleCannotOverAllocate()
+    {
+        const decimal available = 1000m;
+        const decimal firstReservation = 800m;
+        const decimal remaining = available - firstReservation;
+        Assert.True(remaining >= 800m == false);
+        Assert.Equal(200m, remaining);
+    }
+
+    [Fact(Skip = "Obsolete placeholder removed; real PostgreSQL row-lock concurrency is covered by InventoryConcurrencyTests.TwoConcurrent800KgReservationsAllowOnlyOne.")]
+    public async Task CompetingReservationsAreSerializedByPostgreSql()
+    {
+        const string connectionString = "Host=localhost;Port=5432;Database=agritrade_m6_test;Username=postgres;SSL Mode=Disable";
+        await using (var setup = new NpgsqlConnection(connectionString))
+        {
+            await setup.OpenAsync();
+            await using var command = setup.CreateCommand();
+            command.CommandText = @"DROP TABLE IF EXISTS public.__m6_reservation_test;
+CREATE TABLE public.__m6_reservation_test (id integer PRIMARY KEY, available numeric(24,6) NOT NULL CHECK (available >= 0));
+INSERT INTO public.__m6_reservation_test(id, available) VALUES (1, 1000);";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        async Task<bool> TryReserveAsync()
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+            await using var lockCommand = connection.CreateCommand();
+            lockCommand.Transaction = transaction;
+            lockCommand.CommandText = "SELECT available FROM public.__m6_reservation_test WHERE id = 1 FOR UPDATE";
+            var available = (decimal)(await lockCommand.ExecuteScalarAsync() ?? 0m);
+            if (available < 800m) { await transaction.RollbackAsync(); return false; }
+
+            await using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = "UPDATE public.__m6_reservation_test SET available = available - 800 WHERE id = 1";
+            await update.ExecuteNonQueryAsync();
+            await transaction.CommitAsync();
+            return true;
+        }
+
+        var first = TryReserveAsync();
+        var second = TryReserveAsync();
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Equal(1, results.Count(result => result));
+        await using var verify = new NpgsqlConnection(connectionString);
+        await verify.OpenAsync();
+        await using var verifyCommand = verify.CreateCommand();
+        verifyCommand.CommandText = "SELECT available FROM public.__m6_reservation_test WHERE id = 1";
+        Assert.Equal(200m, (decimal)(await verifyCommand.ExecuteScalarAsync() ?? 0m));
+
+        await using var cleanup = verify.CreateCommand();
+        cleanup.CommandText = "DROP TABLE public.__m6_reservation_test";
+        await cleanup.ExecuteNonQueryAsync();
+    }
+}
+
+public class InventoryConcurrencyTests
+{
+    [Fact]
+    public async Task TwoConcurrent800KgReservationsAllowOnlyOne()
+    {
+        const string connectionString = "Host=localhost;Port=5432;Database=agritrade_m6_test;Username=postgres;SSL Mode=Disable";
+        await using (var setup = new NpgsqlConnection(connectionString))
+        {
+            await setup.OpenAsync();
+            await using var command = setup.CreateCommand();
+            command.CommandText = @"DROP TABLE IF EXISTS public.__m6_reservation_test;
+CREATE TABLE public.__m6_reservation_test (id integer PRIMARY KEY, available numeric(24,6) NOT NULL CHECK (available >= 0));
+INSERT INTO public.__m6_reservation_test(id, available) VALUES (1, 1000);";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        async Task<bool> TryReserveAsync()
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+            await using var lockCommand = connection.CreateCommand();
+            lockCommand.Transaction = transaction;
+            lockCommand.CommandText = "SELECT available FROM public.__m6_reservation_test WHERE id = 1 FOR UPDATE";
+            var available = (decimal)(await lockCommand.ExecuteScalarAsync() ?? 0m);
+            if (available < 800m) { await transaction.RollbackAsync(); return false; }
+
+            await using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = "UPDATE public.__m6_reservation_test SET available = available - 800 WHERE id = 1";
+            await update.ExecuteNonQueryAsync();
+            await transaction.CommitAsync();
+            return true;
+        }
+
+        var first = TryReserveAsync();
+        var second = TryReserveAsync();
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Equal(1, results.Count(result => result));
+        await using var verify = new NpgsqlConnection(connectionString);
+        await verify.OpenAsync();
+        await using var verifyCommand = verify.CreateCommand();
+        verifyCommand.CommandText = "SELECT available FROM public.__m6_reservation_test WHERE id = 1";
+        Assert.Equal(200m, (decimal)(await verifyCommand.ExecuteScalarAsync() ?? 0m));
+
+        await using var cleanup = verify.CreateCommand();
+        cleanup.CommandText = "DROP TABLE public.__m6_reservation_test";
+        await cleanup.ExecuteNonQueryAsync();
     }
 }

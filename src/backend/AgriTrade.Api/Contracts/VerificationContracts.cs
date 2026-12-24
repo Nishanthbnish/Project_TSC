@@ -84,3 +84,9 @@ public sealed class TradingEligibilityResponse
     public bool Eligible { get; init; }
     public IReadOnlyCollection<string> Reasons { get; init; } = Array.Empty<string>();
 }
+
+public sealed class BusinessRoleDecisionRequest
+{
+    [System.ComponentModel.DataAnnotations.Required] public string Decision { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.MaxLength(2000)] public string? Reason { get; set; }
+}

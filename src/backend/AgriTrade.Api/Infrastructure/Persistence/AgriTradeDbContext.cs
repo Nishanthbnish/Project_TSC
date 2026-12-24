@@ -1,7 +1,11 @@
 using AgriTrade.Api.Audit;
+using AgriTrade.Api.Catalog.Domain;
 using AgriTrade.Api.Domain;
 using AgriTrade.Api.Documents;
 using AgriTrade.Api.Identity;
+using AgriTrade.Api.Inventory.Domain;
+using AgriTrade.Api.Listings.Domain;
+using AgriTrade.Api.Marketplace.Domain;
 using AgriTrade.Api.Organizations;
 using AgriTrade.Api.Verification;
 using Microsoft.AspNetCore.Identity;
@@ -32,6 +36,36 @@ public sealed class AgriTradeDbContext(DbContextOptions<AgriTradeDbContext> opti
     public DbSet<VerificationStateHistory> VerificationStateHistory => Set<VerificationStateHistory>();
     public DbSet<VerificationInformationRequest> VerificationInformationRequests => Set<VerificationInformationRequest>();
     public DbSet<TradingEligibilityEvaluation> TradingEligibilityEvaluations => Set<TradingEligibilityEvaluation>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<MasterProduct> MasterProducts => Set<MasterProduct>();
+    public DbSet<ProductAlias> ProductAliases => Set<ProductAlias>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<AttributeDefinition> AttributeDefinitions => Set<AttributeDefinition>();
+    public DbSet<AttributeOption> AttributeOptions => Set<AttributeOption>();
+    public DbSet<ProductAttributeValue> ProductAttributeValues => Set<ProductAttributeValue>();
+    public DbSet<UnitOfMeasure> UnitsOfMeasure => Set<UnitOfMeasure>();
+    public DbSet<UnitConversion> UnitConversions => Set<UnitConversion>();
+    public DbSet<ProductClassification> ProductClassifications => Set<ProductClassification>();
+    public DbSet<ProductPackagingOption> ProductPackagingOptions => Set<ProductPackagingOption>();
+    public DbSet<ProductMedia> ProductMedia => Set<ProductMedia>();
+    public DbSet<ProductStatusHistory> ProductStatusHistory => Set<ProductStatusHistory>();
+    public DbSet<SupplierListing> SupplierListings => Set<SupplierListing>();
+    public DbSet<ListingSpecification> ListingSpecifications => Set<ListingSpecification>();
+    public DbSet<ListingPriceTier> ListingPriceTiers => Set<ListingPriceTier>();
+    public DbSet<ListingMarket> ListingMarkets => Set<ListingMarket>();
+    public DbSet<ListingStatusHistory> ListingStatusHistory => Set<ListingStatusHistory>();
+    public DbSet<ListingLotAllocation> ListingLotAllocations => Set<ListingLotAllocation>();
+    public DbSet<CurrencyReference> Currencies => Set<CurrencyReference>();
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<InventoryLot> InventoryLots => Set<InventoryLot>();
+    public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
+    public DbSet<InventoryReservation> InventoryReservations => Set<InventoryReservation>();
+
+    public DbSet<SavedListing> SavedListings => Set<SavedListing>();
+    public DbSet<SavedSupplier> SavedSuppliers => Set<SavedSupplier>();
+    public DbSet<Shortlist> Shortlists => Set<Shortlist>();
+    public DbSet<ShortlistItem> ShortlistItems => Set<ShortlistItem>();
+    public DbSet<SavedSearch> SavedSearches => Set<SavedSearch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -260,6 +294,360 @@ public sealed class AgriTradeDbContext(DbContextOptions<AgriTradeDbContext> opti
             entity.Property(evaluation => evaluation.Capability).HasMaxLength(64).IsRequired();
             entity.HasIndex(evaluation => new { evaluation.OrganizationId, evaluation.Capability, evaluation.EvaluatedAtUtc });
             entity.HasOne<Organization>().WithMany().HasForeignKey(evaluation => evaluation.OrganizationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProductCategory>(entity =>
+        {
+            entity.ToTable("product_categories", "catalog");
+            entity.HasKey(category => category.Id);
+            entity.Property(category => category.Code).HasMaxLength(32).IsRequired();
+            entity.Property(category => category.Name).HasMaxLength(255).IsRequired();
+            entity.Property(category => category.RowVersion).IsConcurrencyToken();
+            entity.HasIndex(category => category.Code).IsUnique();
+            entity.HasIndex(category => new { category.ParentCategoryId, category.IsActive, category.DisplayOrder });
+            entity.HasOne(category => category.ParentCategory).WithMany().HasForeignKey(category => category.ParentCategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MasterProduct>(entity =>
+        {
+            entity.ToTable("products", "catalog");
+            entity.HasKey(product => product.Id);
+            entity.Property(product => product.Reference).HasMaxLength(32).IsRequired();
+            entity.Property(product => product.CanonicalName).HasMaxLength(255).IsRequired();
+            entity.Property(product => product.NormalizedName).HasMaxLength(255).IsRequired();
+            entity.Property(product => product.LifecycleStatus).HasMaxLength(32).IsRequired();
+            entity.Property(product => product.ProductType).HasMaxLength(32).IsRequired();
+            entity.Property(product => product.RowVersion).IsConcurrencyToken();
+            entity.HasIndex(product => product.Reference).IsUnique();
+            entity.HasIndex(product => product.NormalizedName).IsUnique();
+            entity.HasIndex(product => new { product.CategoryId, product.LifecycleStatus, product.CreatedAtUtc, product.Id });
+            entity.HasOne(product => product.Category).WithMany().HasForeignKey(product => product.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProductAlias>(entity =>
+        {
+            entity.ToTable("product_aliases", "catalog");
+            entity.HasKey(alias => alias.Id);
+            entity.Property(alias => alias.Alias).HasMaxLength(255).IsRequired();
+            entity.Property(alias => alias.NormalizedAlias).HasMaxLength(255).IsRequired();
+            entity.HasIndex(alias => new { alias.ProductId, alias.NormalizedAlias }).IsUnique();
+            entity.HasIndex(alias => alias.NormalizedAlias);
+            entity.HasOne(alias => alias.Product).WithMany().HasForeignKey(alias => alias.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProductVariant>(entity =>
+        {
+            entity.ToTable("product_variants", "catalog");
+            entity.HasKey(variant => variant.Id);
+            entity.Property(variant => variant.Reference).HasMaxLength(64).IsRequired();
+            entity.Property(variant => variant.Name).HasMaxLength(255).IsRequired();
+            entity.Property(variant => variant.Status).HasMaxLength(32).IsRequired();
+            entity.Property(variant => variant.RowVersion).IsConcurrencyToken();
+            entity.HasIndex(variant => variant.Reference).IsUnique();
+            entity.HasIndex(variant => new { variant.ProductId, variant.Status, variant.Id });
+            entity.HasOne(variant => variant.Product).WithMany().HasForeignKey(variant => variant.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UnitOfMeasure>(entity =>
+        {
+            entity.ToTable("units_of_measure", "catalog");
+            entity.HasKey(unit => unit.Id);
+            entity.Property(unit => unit.Code).HasMaxLength(32).IsRequired();
+            entity.Property(unit => unit.Name).HasMaxLength(255).IsRequired();
+            entity.Property(unit => unit.Dimension).HasMaxLength(32).IsRequired();
+            entity.HasIndex(unit => unit.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<UnitConversion>(entity =>
+        {
+            entity.ToTable("unit_conversions", "catalog");
+            entity.HasKey(conversion => conversion.Id);
+            entity.Property(conversion => conversion.MultiplicationFactor).HasPrecision(24, 12);
+            entity.HasIndex(conversion => new { conversion.FromUnitId, conversion.ToUnitId }).IsUnique();
+            entity.HasOne(conversion => conversion.FromUnit).WithMany().HasForeignKey(conversion => conversion.FromUnitId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(conversion => conversion.ToUnit).WithMany().HasForeignKey(conversion => conversion.ToUnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AttributeDefinition>(entity =>
+        {
+            entity.ToTable("attribute_definitions", "catalog");
+            entity.HasKey(attribute => attribute.Id);
+            entity.Property(attribute => attribute.Code).HasMaxLength(64).IsRequired();
+            entity.Property(attribute => attribute.DisplayName).HasMaxLength(255).IsRequired();
+            entity.Property(attribute => attribute.DataType).HasMaxLength(32).IsRequired();
+            entity.Property(attribute => attribute.MinimumValue).HasPrecision(24, 6);
+            entity.Property(attribute => attribute.MaximumValue).HasPrecision(24, 6);
+            entity.HasIndex(attribute => new { attribute.CategoryId, attribute.Code }).IsUnique();
+            entity.HasOne(attribute => attribute.Category).WithMany().HasForeignKey(attribute => attribute.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(attribute => attribute.UnitOfMeasure).WithMany().HasForeignKey(attribute => attribute.UnitOfMeasureId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AttributeOption>(entity =>
+        {
+            entity.ToTable("attribute_options", "catalog");
+            entity.HasKey(option => option.Id);
+            entity.Property(option => option.Code).HasMaxLength(64).IsRequired();
+            entity.Property(option => option.DisplayName).HasMaxLength(255).IsRequired();
+            entity.HasIndex(option => new { option.AttributeDefinitionId, option.Code }).IsUnique();
+            entity.HasOne(option => option.AttributeDefinition).WithMany().HasForeignKey(option => option.AttributeDefinitionId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProductAttributeValue>(entity =>
+        {
+            entity.ToTable("product_attribute_values", "catalog");
+            entity.HasKey(value => value.Id);
+            entity.Property(value => value.DecimalValue).HasPrecision(24, 6);
+            entity.Property(value => value.MinimumNumericValue).HasPrecision(24, 6);
+            entity.Property(value => value.MaximumNumericValue).HasPrecision(24, 6);
+            entity.HasIndex(value => new { value.ProductId, value.VariantId, value.AttributeDefinitionId });
+            entity.HasOne(value => value.Product).WithMany().HasForeignKey(value => value.ProductId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(value => value.Variant).WithMany().HasForeignKey(value => value.VariantId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(value => value.AttributeDefinition).WithMany().HasForeignKey(value => value.AttributeDefinitionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(value => value.Option).WithMany().HasForeignKey(value => value.OptionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProductClassification>(entity =>
+        {
+            entity.ToTable("product_classifications", "catalog");
+            entity.HasKey(classification => classification.Id);
+            entity.Property(classification => classification.SystemCode).HasMaxLength(32).IsRequired();
+            entity.Property(classification => classification.ClassificationCode).HasMaxLength(64).IsRequired();
+            entity.Property(classification => classification.ReviewStatus).HasMaxLength(32).IsRequired();
+            entity.HasIndex(classification => new { classification.SystemCode, classification.ClassificationCode, classification.Jurisdiction, classification.EffectiveFrom });
+            entity.HasOne(classification => classification.Product).WithMany().HasForeignKey(classification => classification.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProductPackagingOption>(entity =>
+        {
+            entity.ToTable("product_packaging_options", "catalog");
+            entity.HasKey(packaging => packaging.Id);
+            entity.Property(packaging => packaging.PackagingType).HasMaxLength(64).IsRequired();
+            entity.Property(packaging => packaging.Capacity).HasPrecision(24, 6);
+            entity.Property(packaging => packaging.NetWeight).HasPrecision(24, 6);
+            entity.Property(packaging => packaging.GrossWeight).HasPrecision(24, 6);
+            entity.HasIndex(packaging => new { packaging.ProductId, packaging.IsActive, packaging.PackagingType });
+            entity.HasOne(packaging => packaging.Product).WithMany().HasForeignKey(packaging => packaging.ProductId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(packaging => packaging.CapacityUnit).WithMany().HasForeignKey(packaging => packaging.CapacityUnitId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(packaging => packaging.WeightUnit).WithMany().HasForeignKey(packaging => packaging.WeightUnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProductMedia>(entity =>
+        {
+            entity.ToTable("product_media", "catalog");
+            entity.HasKey(media => media.Id);
+            entity.Property(media => media.StorageKey).HasMaxLength(255).IsRequired();
+            entity.Property(media => media.OriginalFileName).HasMaxLength(255).IsRequired();
+            entity.Property(media => media.MimeType).HasMaxLength(128).IsRequired();
+            entity.Property(media => media.ModerationStatus).HasMaxLength(32).IsRequired();
+            entity.HasIndex(media => new { media.ProductId, media.DisplayOrder, media.Id });
+            entity.HasOne(media => media.Product).WithMany().HasForeignKey(media => media.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProductStatusHistory>(entity =>
+        {
+            entity.ToTable("product_status_history", "catalog");
+            entity.HasKey(history => history.Id);
+            entity.Property(history => history.NewStatus).HasMaxLength(32).IsRequired();
+            entity.HasIndex(history => new { history.ProductId, history.OccurredAtUtc, history.Id });
+            entity.HasOne(history => history.Product).WithMany().HasForeignKey(history => history.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CurrencyReference>(entity =>
+        {
+            entity.ToTable("currencies", "listings");
+            entity.HasKey(currency => currency.Id);
+            entity.Property(currency => currency.Code).HasMaxLength(3).IsRequired();
+            entity.Property(currency => currency.Name).HasMaxLength(255).IsRequired();
+            entity.Property(currency => currency.NumericCode).HasMaxLength(3).IsRequired();
+            entity.HasIndex(currency => currency.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<SupplierListing>(entity =>
+        {
+            entity.ToTable("supplier_listings", "listings");
+            entity.HasKey(listing => listing.Id);
+            entity.Property(listing => listing.Reference).HasMaxLength(32).IsRequired();
+            entity.Property(listing => listing.SupplierSku).HasMaxLength(64);
+            entity.Property(listing => listing.Title).HasMaxLength(255).IsRequired();
+            entity.Property(listing => listing.Status).HasMaxLength(32).IsRequired();
+            entity.Property(listing => listing.MinimumOrderQuantity).HasPrecision(24, 6);
+            entity.Property(listing => listing.MaximumOrderQuantity).HasPrecision(24, 6);
+            entity.Property(listing => listing.SupplyCapacity).HasPrecision(24, 6);
+            entity.Property(listing => listing.RowVersion).IsConcurrencyToken();
+            entity.HasIndex(listing => listing.Reference).IsUnique();
+            entity.HasIndex(listing => new { listing.OrganizationId, listing.SupplierSku }).IsUnique();
+            entity.HasIndex(listing => new { listing.OrganizationId, listing.Status, listing.CreatedAtUtc, listing.Id });
+            entity.HasIndex(listing => new { listing.ProductVariantId, listing.Status, listing.PublishedAtUtc, listing.Id });
+            entity.HasOne(listing => listing.Organization).WithMany().HasForeignKey(listing => listing.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(listing => listing.ProductVariant).WithMany().HasForeignKey(listing => listing.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(listing => listing.UnitOfMeasure).WithMany().HasForeignKey(listing => listing.UnitOfMeasureId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ListingSpecification>(entity =>
+        {
+            entity.ToTable("listing_specifications", "listings");
+            entity.HasKey(specification => specification.Id);
+            entity.Property(specification => specification.DecimalValue).HasPrecision(24, 6);
+            entity.Property(specification => specification.MinimumNumericValue).HasPrecision(24, 6);
+            entity.Property(specification => specification.MaximumNumericValue).HasPrecision(24, 6);
+            entity.HasIndex(specification => new { specification.ListingId, specification.AttributeDefinitionId }).IsUnique();
+            entity.HasOne(specification => specification.Listing).WithMany().HasForeignKey(specification => specification.ListingId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(specification => specification.AttributeDefinition).WithMany().HasForeignKey(specification => specification.AttributeDefinitionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(specification => specification.Option).WithMany().HasForeignKey(specification => specification.OptionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ListingPriceTier>(entity =>
+        {
+            entity.ToTable("listing_price_tiers", "listings");
+            entity.HasKey(tier => tier.Id);
+            entity.Property(tier => tier.PricingModel).HasMaxLength(32).IsRequired();
+            entity.Property(tier => tier.CurrencyCode).HasMaxLength(3).IsRequired();
+            entity.Property(tier => tier.UnitPrice).HasPrecision(24, 6);
+            entity.Property(tier => tier.MinimumQuantity).HasPrecision(24, 6);
+            entity.Property(tier => tier.MaximumQuantity).HasPrecision(24, 6);
+            entity.HasIndex(tier => new { tier.ListingId, tier.EffectiveFrom, tier.EffectiveTo, tier.CurrencyCode });
+            entity.HasOne(tier => tier.Listing).WithMany().HasForeignKey(tier => tier.ListingId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ListingMarket>(entity =>
+        {
+            entity.ToTable("listing_markets", "listings");
+            entity.HasKey(market => market.Id);
+            entity.Property(market => market.MarketCode).HasMaxLength(16).IsRequired();
+            entity.Property(market => market.SupportedCurrencyCode).HasMaxLength(3).IsRequired();
+            entity.HasIndex(market => new { market.ListingId, market.MarketCode }).IsUnique();
+            entity.HasOne(market => market.Listing).WithMany().HasForeignKey(market => market.ListingId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ListingStatusHistory>(entity =>
+        {
+            entity.ToTable("listing_status_history", "listings");
+            entity.HasKey(history => history.Id);
+            entity.Property(history => history.NewStatus).HasMaxLength(32).IsRequired();
+            entity.HasIndex(history => new { history.ListingId, history.OccurredAtUtc, history.Id });
+            entity.HasOne(history => history.Listing).WithMany().HasForeignKey(history => history.ListingId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ListingLotAllocation>(entity =>
+        {
+            entity.ToTable("listing_lot_allocations", "listings");
+            entity.HasKey(allocation => allocation.Id);
+            entity.Property(allocation => allocation.AllocatedQuantity).HasPrecision(24, 6);
+            entity.HasIndex(allocation => new { allocation.ListingId, allocation.InventoryLotId }).IsUnique();
+            entity.HasOne(allocation => allocation.Listing).WithMany().HasForeignKey(allocation => allocation.ListingId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(allocation => allocation.InventoryLot).WithMany().HasForeignKey(allocation => allocation.InventoryLotId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Warehouse>(entity =>
+        {
+            entity.ToTable("warehouses", "inventory");
+            entity.HasKey(warehouse => warehouse.Id);
+            entity.Property(warehouse => warehouse.Reference).HasMaxLength(32).IsRequired();
+            entity.Property(warehouse => warehouse.Name).HasMaxLength(255).IsRequired();
+            entity.Property(warehouse => warehouse.WarehouseType).HasMaxLength(32).IsRequired();
+            entity.Property(warehouse => warehouse.Country).HasMaxLength(2).IsRequired();
+            entity.Property(warehouse => warehouse.RowVersion).IsConcurrencyToken();
+            entity.HasIndex(warehouse => warehouse.Reference).IsUnique();
+            entity.HasIndex(warehouse => new { warehouse.OrganizationId, warehouse.OperationalStatus, warehouse.Name });
+            entity.HasOne(warehouse => warehouse.Organization).WithMany().HasForeignKey(warehouse => warehouse.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InventoryLot>(entity =>
+        {
+            entity.ToTable("inventory_lots", "inventory");
+            entity.HasKey(lot => lot.Id);
+            entity.Property(lot => lot.Reference).HasMaxLength(32).IsRequired();
+            entity.Property(lot => lot.SupplierBatchNumber).HasMaxLength(64);
+            entity.Property(lot => lot.QualityStatus).HasMaxLength(32).IsRequired();
+            entity.Property(lot => lot.InventoryStatus).HasMaxLength(32).IsRequired();
+            entity.Property(lot => lot.PhysicalQuantity).HasPrecision(24, 6);
+            entity.Property(lot => lot.ReservedQuantity).HasPrecision(24, 6);
+            entity.Property(lot => lot.QuarantinedQuantity).HasPrecision(24, 6);
+            entity.Property(lot => lot.DamagedQuantity).HasPrecision(24, 6);
+            entity.Property(lot => lot.AvailableQuantity).HasPrecision(24, 6);
+            entity.Property(lot => lot.RowVersion).IsConcurrencyToken();
+            entity.HasIndex(lot => lot.Reference).IsUnique();
+            entity.HasIndex(lot => new { lot.OrganizationId, lot.SupplierBatchNumber });
+            entity.HasIndex(lot => new { lot.OrganizationId, lot.WarehouseId, lot.ProductVariantId, lot.InventoryStatus });
+            entity.HasIndex(lot => new { lot.ExpiryDate, lot.InventoryStatus });
+            entity.HasOne(lot => lot.Organization).WithMany().HasForeignKey(lot => lot.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(lot => lot.ProductVariant).WithMany().HasForeignKey(lot => lot.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(lot => lot.Warehouse).WithMany().HasForeignKey(lot => lot.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(lot => lot.StockUnit).WithMany().HasForeignKey(lot => lot.StockUnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InventoryMovement>(entity =>
+        {
+            entity.ToTable("inventory_movements", "inventory");
+            entity.HasKey(movement => movement.Id);
+            entity.Property(movement => movement.MovementType).HasMaxLength(32).IsRequired();
+            entity.Property(movement => movement.Quantity).HasPrecision(24, 6);
+            entity.Property(movement => movement.IdempotencyKey).HasMaxLength(128);
+            entity.HasIndex(movement => new { movement.InventoryLotId, movement.OccurredAtUtc, movement.Id });
+            entity.HasIndex(movement => new { movement.OrganizationId, movement.IdempotencyKey }).IsUnique();
+            entity.HasOne(movement => movement.InventoryLot).WithMany().HasForeignKey(movement => movement.InventoryLotId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(movement => movement.UnitOfMeasure).WithMany().HasForeignKey(movement => movement.UnitOfMeasureId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InventoryReservation>(entity =>
+        {
+            entity.ToTable("inventory_reservations", "inventory");
+            entity.HasKey(reservation => reservation.Id);
+            entity.Property(reservation => reservation.ReservedQuantity).HasPrecision(24, 6);
+            entity.Property(reservation => reservation.Status).HasMaxLength(32).IsRequired();
+            entity.Property(reservation => reservation.IdempotencyKey).HasMaxLength(128);
+            entity.HasIndex(reservation => new { reservation.OrganizationId, reservation.InventoryLotId, reservation.Status, reservation.ExpiresAtUtc });
+            entity.HasIndex(reservation => new { reservation.OrganizationId, reservation.IdempotencyKey }).IsUnique();
+            entity.HasOne(reservation => reservation.InventoryLot).WithMany().HasForeignKey(reservation => reservation.InventoryLotId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        ConfigureMarketplace(modelBuilder);
+    }
+
+    private static void ConfigureMarketplace(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasPostgresExtension("pg_trgm");
+        modelBuilder.Entity<SupplierListing>().HasIndex(item => item.Title, "IX_supplier_listings_title_trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
+        modelBuilder.Entity<MasterProduct>().HasIndex(item => item.CanonicalName, "IX_master_products_canonical_name_trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
+        modelBuilder.Entity<ProductAlias>().HasIndex(item => item.Alias, "IX_product_aliases_alias_trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
+        modelBuilder.Entity<Organization>().HasIndex(item => item.TradingName, "IX_organizations_trading_name_trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
+        modelBuilder.Entity<SupplierListing>().HasIndex(item => new { item.Status, item.PublishedAtUtc, item.Id });
+
+        modelBuilder.Entity<SavedListing>(entity =>
+        {
+            entity.ToTable("saved_listings", "marketplace");
+            entity.HasIndex(item => new { item.UserId, item.ListingId }).IsUnique();
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<SupplierListing>().WithMany().HasForeignKey(item => item.ListingId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<SavedSupplier>(entity =>
+        {
+            entity.ToTable("saved_suppliers", "marketplace");
+            entity.HasIndex(item => new { item.UserId, item.OrganizationId }).IsUnique();
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Organization>().WithMany().HasForeignKey(item => item.OrganizationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<Shortlist>(entity =>
+        {
+            entity.ToTable("shortlists", "marketplace");
+            entity.Property(item => item.Name).HasMaxLength(100).IsRequired();
+            entity.HasIndex(item => new { item.UserId, item.Name }).IsUnique();
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(item => item.Items).WithOne().HasForeignKey(item => item.ShortlistId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ShortlistItem>(entity =>
+        {
+            entity.ToTable("shortlist_items", "marketplace");
+            entity.HasIndex(item => new { item.ShortlistId, item.ListingId }).IsUnique();
+            entity.HasOne<SupplierListing>().WithMany().HasForeignKey(item => item.ListingId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<SavedSearch>(entity =>
+        {
+            entity.ToTable("saved_searches", "marketplace");
+            entity.Property(item => item.Name).HasMaxLength(100).IsRequired();
+            entity.Property(item => item.CriteriaJson).HasColumnType("jsonb").IsRequired();
+            entity.HasIndex(item => new { item.UserId, item.Name }).IsUnique();
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

@@ -1,0 +1,51 @@
+@api = http://localhost:5099/api/v1
+
+### Search listings
+GET {{api}}/marketplace/listings?q=turmeric&sort=relevance&includeFacets=true
+
+### Price sort needs a currency and a unit
+GET {{api}}/marketplace/listings?sort=priceAsc&currency=INR&unitId=20000000-0000-4000-8000-000000000001
+
+### Listing detail (replace the id)
+GET {{api}}/marketplace/listings/00000000-0000-0000-0000-000000000000
+
+### Compare
+GET {{api}}/marketplace/compare?id=00000000-0000-0000-0000-000000000001&id=00000000-0000-0000-0000-000000000002
+
+### Supplier directory
+GET {{api}}/marketplace/suppliers?country=IN
+
+### Supplier profile
+GET {{api}}/marketplace/suppliers/00000000-0000-0000-0000-000000000000
+
+### Global search
+GET {{api}}/marketplace/search?q=turmeric
+
+### Saved items need the Identity cookie and, for changes, the antiforgery token
+GET {{api}}/auth/csrf
+
+###
+PUT {{api}}/marketplace/saved/listings/00000000-0000-0000-0000-000000000000
+X-XSRF-TOKEN: <requestToken>
+
+###
+PUT {{api}}/marketplace/saved/suppliers/00000000-0000-0000-0000-000000000000
+X-XSRF-TOKEN: <requestToken>
+
+###
+POST {{api}}/marketplace/saved/shortlists
+Content-Type: application/json
+X-XSRF-TOKEN: <requestToken>
+
+{ "name": "Spices" }
+
+###
+PUT {{api}}/marketplace/saved/shortlists/00000000-0000-0000-0000-000000000000/listings/00000000-0000-0000-0000-000000000000
+X-XSRF-TOKEN: <requestToken>
+
+###
+POST {{api}}/marketplace/saved/searches
+Content-Type: application/json
+X-XSRF-TOKEN: <requestToken>
+
+{ "name": "Haldi", "criteria": { "q": "haldi" } }

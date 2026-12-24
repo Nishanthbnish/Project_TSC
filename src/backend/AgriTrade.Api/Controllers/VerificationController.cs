@@ -600,6 +600,42 @@ public sealed class VerificationController(
         return Ok(await MapApplicationAsync(application.Id, cancellationToken));
     }
 
+    [HttpPost("organizations/{organizationId:guid}/business-roles/{role}/decision")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DecideBusinessRole(Guid organizationId, string role, [FromBody] BusinessRoleDecisionRequest request, CancellationToken cancellationToken)
+    {
+        var user = await CurrentUserAsync(cancellationToken);
+        if (user is null) return Unauthorized();
+        if (!await IsReviewAdminAsync(user) || !HasVerifiedSessionMfa(user)) return StatusCode(403, new { status = "Verification administrator MFA is required." });
+        if (request.Decision is not ("Approved" or "Rejected"))
+        {
+            ModelState.AddModelError(nameof(request.Decision), "Only Approved or Rejected is allowed.");
+            return ValidationProblem(ModelState);
+        }
+
+        var businessRole = await db.OrganizationBusinessRoles.FirstOrDefaultAsync(item => item.OrganizationId == organizationId && item.Role == role, cancellationToken);
+        if (businessRole is null) return NotFound();
+        if (await db.OrganizationMembers.AnyAsync(member => member.OrganizationId == organizationId && member.UserId == user.Id && member.Status == "Active", cancellationToken))
+            return StatusCode(403, new { status = "Administrators cannot decide roles for their own organization." });
+        if (request.Decision == "Approved" && !await db.VerificationApplications.AnyAsync(item => item.OrganizationId == organizationId && item.Status == "Approved", cancellationToken))
+            return Conflict(new { status = "An approved verification application is required first." });
+
+        businessRole.Status = request.Decision;
+        db.AuditEvents.Add(new AgriTrade.Api.Audit.AuditEvent
+        {
+            ActorUserId = user.Id,
+            OrganizationId = organizationId,
+            EventType = "OrganizationBusinessRoleDecided",
+            EntityType = "OrganizationBusinessRole",
+            EntityId = businessRole.Id.ToString(),
+            Result = "Succeeded",
+            Details = $"{businessRole.Role}:{request.Decision} {request.Reason}".Trim(),
+            CorrelationId = HttpContext.TraceIdentifier
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(new { organizationId, role = businessRole.Role, status = businessRole.Status });
+    }
+
     [HttpGet("organizations/{organizationId:guid}/eligibility")]
     public async Task<IActionResult> Eligibility(Guid organizationId, CancellationToken cancellationToken)
     {
